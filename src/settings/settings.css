@@ -304,6 +304,32 @@ input[type="range"].slider {
   background: #ff9500;
 }
 
+/* ---------- 赞赏页 ---------- */
+.donate-card {
+  padding: 28px 24px 24px;
+  text-align: center;
+}
+.prose.center,
+.footnote.center {
+  text-align: center;
+}
+.donate-card .prose {
+  max-width: 440px;
+  margin: 0 auto;
+}
+.qr {
+  display: block;
+  width: 260px;
+  height: 260px;
+  margin: 20px auto 12px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.donate-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .desc.ok {
   color: #248a3d;
 }
