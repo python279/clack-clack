@@ -303,3 +303,10 @@ input[type="range"].slider {
 .status.warn::before {
   background: #ff9500;
 }
+
+.desc.ok {
+  color: #248a3d;
+}
+.desc.warn {
+  color: #b25000;
+}

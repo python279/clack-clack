@@ -16,6 +16,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 use tauri_plugin_autostart::{ManagerExt, MacosLauncher};
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 use settings::{CharacterInfo, Settings, SettingsPayload, CATALOG};
 
@@ -34,6 +35,17 @@ struct AppState {
     settings: Mutex<Settings>,
     path: PathBuf,
     flags: Arc<Flags>,
+}
+
+/// 最近一次检查到的更新，安装时取出使用。
+#[derive(Default)]
+struct PendingUpdate(Mutex<Option<Update>>);
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    current_version: String,
+    notes: Option<String>,
 }
 
 /// 推给前端的输入事件。只包含键码名，不包含输入的文字内容。
@@ -340,6 +352,41 @@ fn app_version(app: AppHandle) -> String {
 }
 
 #[tauri::command]
+async fn check_update(
+    app: AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<Option<UpdateInfo>, String> {
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
+    let info = update.as_ref().map(|u| UpdateInfo {
+        version: u.version.clone(),
+        current_version: u.current_version.clone(),
+        notes: u.body.clone(),
+    });
+    *pending.0.lock().unwrap() = update;
+    Ok(info)
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, pending: State<'_, PendingUpdate>) -> Result<(), String> {
+    let update = pending
+        .0
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or_else(|| "没有可安装的更新，请先检查更新".to_string())?;
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+    app.restart()
+}
+
+#[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
 }
@@ -348,6 +395,8 @@ fn quit_app(app: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
             get_settings,
             save_settings,
@@ -360,6 +409,8 @@ pub fn run() {
             open_input_monitoring_settings,
             app_version,
             quit_app,
+            check_update,
+            install_update,
         ])
         .on_menu_event(|app, event| handle_menu(app, event.id().as_ref()))
         .setup(|app| {

@@ -119,6 +119,62 @@ byId("btn-quit").addEventListener("click", () => {
   invoke("quit_app").catch((e) => console.error(e));
 });
 
+// ---------- 检查更新 ----------
+
+interface UpdateInfo {
+  version: string;
+  current_version: string;
+  notes: string | null;
+}
+
+const updateStatus = byId("update-status");
+const checkBtn = byId<HTMLButtonElement>("btn-check-update");
+const installBtn = byId<HTMLButtonElement>("btn-install-update");
+const notesBox = byId("update-notes");
+
+function setUpdateStatus(text: string, tone: "" | "ok" | "warn" = "") {
+  updateStatus.textContent = text;
+  updateStatus.className = `desc ${tone}`.trim();
+}
+
+checkBtn.addEventListener("click", async () => {
+  checkBtn.disabled = true;
+  installBtn.hidden = true;
+  notesBox.hidden = true;
+  setUpdateStatus("正在检查…");
+  try {
+    const info = await invoke<UpdateInfo | null>("check_update");
+    if (!info) {
+      setUpdateStatus("已是最新版本", "ok");
+      return;
+    }
+    setUpdateStatus(`发现新版本 ${info.version}（当前 ${info.current_version}）`, "warn");
+    if (info.notes) {
+      byId("update-notes-text").textContent = info.notes;
+      notesBox.hidden = false;
+    }
+    installBtn.hidden = false;
+  } catch (e) {
+    setUpdateStatus(`检查失败：${e}`, "warn");
+  } finally {
+    checkBtn.disabled = false;
+  }
+});
+
+installBtn.addEventListener("click", async () => {
+  installBtn.disabled = true;
+  checkBtn.disabled = true;
+  setUpdateStatus("正在下载并安装，完成后会自动重启…");
+  try {
+    // 成功时应用会重启，这里不会返回
+    await invoke("install_update");
+  } catch (e) {
+    setUpdateStatus(`安装失败：${e}`, "warn");
+    installBtn.disabled = false;
+    checkBtn.disabled = false;
+  }
+});
+
 // ---------- 回填 ----------
 
 function sync(p: SettingsPayload) {

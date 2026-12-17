@@ -322,10 +322,17 @@
           <div class="card">
             <div class="row">
               <div class="text">
-                <div class="title">检查更新 <span class="tag">待实现</span></div>
-                <div class="desc">尚未配置更新渠道</div>
+                <div class="title">检查更新</div>
+                <div class="desc" id="update-status">点击后从发布渠道获取最新版本信息</div>
               </div>
-              <button class="btn" disabled>重新检查</button>
+              <div class="control">
+                <button class="btn" id="btn-check-update">检查更新</button>
+                <button class="btn primary" id="btn-install-update" hidden>下载并安装</button>
+              </div>
+            </div>
+            <div class="row column" id="update-notes" hidden>
+              <div class="title">更新内容</div>
+              <p class="prose" id="update-notes-text"></p>
             </div>
           </div>
 
@@ -333,7 +340,7 @@
           <div class="card">
             <div class="row column">
               <p class="prose">Belle Clack 不采集任何个人信息，不保存按键记录，也不上传任何数据。</p>
-              <p class="prose">本应用目前不会发起任何网络请求。键鼠事件只在本机驱动动画。</p>
+              <p class="prose">除你点击「检查更新」时访问发布渠道获取版本信息外，应用不会发起任何网络请求。键鼠事件只在本机驱动动画。</p>
             </div>
           </div>
         </section>

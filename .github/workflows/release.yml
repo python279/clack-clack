@@ -1,0 +1,72 @@
+# 推送 v* 标签时构建 macOS（Apple 芯片 / Intel）和 Windows 安装包，
+# 并上传到 GitHub Release，同时生成 latest.json 供应用内「检查更新」使用。
+#
+# 需要在仓库 Settings → Secrets and variables → Actions 中配置：
+#   TAURI_SIGNING_PRIVATE_KEY           ~/.tauri/belle-clack.key 的完整内容
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  私钥密码（生成时为空则不用配置）
+#
+# 发版步骤：先更新 package.json、src-tauri/Cargo.toml、src-tauri/tauri.conf.json 中的版本号，
+# 再执行 git tag vX.Y.Z && git push origin vX.Y.Z。
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin
+          - platform: macos-13
+            target: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin
+          - platform: windows-latest
+            target: ""
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 安装前端依赖
+        run: npm ci
+
+      - name: 构建并发布
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Belle Clack ${{ github.ref_name }}"
+          releaseBody: "详见提交记录。"
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}
