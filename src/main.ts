@@ -35,8 +35,10 @@ function applyLook(p: SettingsPayload) {
   configureSound({
     key: p.key_sound,
     keyVolume: p.key_volume,
+    keyTimbre: p.key_timbre,
     mouse: p.mouse_sound,
     mouseVolume: p.mouse_volume,
+    mouseTimbre: p.mouse_timbre,
     clash: p.clash_sound,
   });
 }
@@ -177,7 +179,7 @@ function onKeyDown(key: string | null) {
   // 系统自动重复会连续发 key_down，只对首次按下切换手。
   if (!held.has(id)) {
     useLeft = !useLeft;
-    playKey();
+    playKey(key);
     if (key && settings?.key_bubble) floatLabel(prettyKey(key));
   }
   held.add(id);

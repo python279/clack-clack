@@ -11,6 +11,13 @@ pub const CATALOG: &[(&str, &str)] = &[
 ];
 pub const MAX_NAME_CHARS: usize = 12;
 
+/// 音色 id：必须与前端 src/sound.ts 保持一致。第一个为默认音色。
+pub const KEY_TIMBRES: &[&str] = &[
+    "blue", "tactile", "linear", "silent", "thock", "mahjong", "topre", "spring", "typewriter",
+    "laptop", "bubble", "retro",
+];
+pub const MOUSE_TIMBRES: &[&str] = &["crisp", "silent", "gaming"];
+
 pub fn is_known(id: &str) -> bool {
     CATALOG.iter().any(|(i, _)| *i == id)
 }
@@ -58,8 +65,12 @@ pub struct Settings {
     pub key_bubble: bool,
     pub key_sound: bool,
     pub key_volume: u32,
+    /// 键盘音色，取值见 KEY_TIMBRES
+    pub key_timbre: String,
     pub mouse_sound: bool,
     pub mouse_volume: u32,
+    /// 鼠标音色，取值见 MOUSE_TIMBRES
+    pub mouse_timbre: String,
     /// 桌宠窗口的物理像素位置，拖动停下后自动保存。由 Rust 维护，设置窗口提交时不会覆盖。
     pub pet_pos: Option<(i32, i32)>,
 }
@@ -85,8 +96,10 @@ impl Default for Settings {
             key_bubble: true,
             key_sound: true,
             key_volume: 50,
+            key_timbre: KEY_TIMBRES[0].to_string(),
             mouse_sound: true,
             mouse_volume: 50,
+            mouse_timbre: MOUSE_TIMBRES[0].to_string(),
             pet_pos: None,
         }
     }
@@ -109,6 +122,12 @@ impl Settings {
         self.auto_switch_minutes = self.auto_switch_minutes.clamp(1, 240);
         self.key_volume = self.key_volume.min(100);
         self.mouse_volume = self.mouse_volume.min(100);
+        if !KEY_TIMBRES.contains(&self.key_timbre.as_str()) {
+            self.key_timbre = KEY_TIMBRES[0].to_string();
+        }
+        if !MOUSE_TIMBRES.contains(&self.mouse_timbre.as_str()) {
+            self.mouse_timbre = MOUSE_TIMBRES[0].to_string();
+        }
     }
 
     pub fn name_of(&self, id: &str) -> String {
@@ -167,6 +186,8 @@ mod tests {
             pet_scale: 999,
             key_volume: 500,
             auto_switch_minutes: 0,
+            key_timbre: "nope".into(),
+            mouse_timbre: "silent".into(),
             ..Default::default()
         };
         s.names.insert("xuejie".into(), "  小学姐这个名字超过了十二个字的限制啊  ".into());
@@ -178,6 +199,8 @@ mod tests {
         assert_eq!(s.pet_scale, 150);
         assert_eq!(s.key_volume, 100);
         assert_eq!(s.auto_switch_minutes, 1);
+        assert_eq!(s.key_timbre, KEY_TIMBRES[0]);
+        assert_eq!(s.mouse_timbre, "silent");
         assert_eq!(s.names.len(), 1);
         assert_eq!(s.name_of("xuejie").chars().count(), MAX_NAME_CHARS);
         assert_eq!(s.name_of("lanlan"), "蓝蓝");

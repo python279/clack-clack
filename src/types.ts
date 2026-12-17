@@ -18,8 +18,10 @@ export interface Settings {
   key_bubble: boolean;
   key_sound: boolean;
   key_volume: number;
+  key_timbre: string;
   mouse_sound: boolean;
   mouse_volume: number;
+  mouse_timbre: string;
   /** 桌宠窗口位置（物理像素），由 Rust 维护 */
   pet_pos: [number, number] | null;
 }

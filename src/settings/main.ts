@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { KEY_TIMBRES, MOUSE_TIMBRES, previewKey, previewMouse } from "../sound";
 import type { SettingsPayload } from "../types";
 
 /**
@@ -27,6 +28,25 @@ document.querySelectorAll<HTMLButtonElement>(".nav-item").forEach((btn) =>
       .forEach((p) => p.classList.toggle("active", p.dataset.page === btn.dataset.page));
     document.querySelector(".content")!.scrollTop = 0;
   }),
+);
+
+// ---------- 音色 ----------
+
+byId<HTMLSelectElement>("key-timbre").replaceChildren(
+  ...KEY_TIMBRES.map((t) => new Option(t.label, t.id)),
+);
+byId<HTMLSelectElement>("mouse-timbre").replaceChildren(
+  ...MOUSE_TIMBRES.map((t) => new Option(t.label, t.id)),
+);
+
+const sliderValue = (key: string) =>
+  Number(document.querySelector<HTMLInputElement>(`[data-key="${key}"]`)?.value ?? 50);
+
+byId("btn-preview-key").addEventListener("click", () =>
+  previewKey(byId<HTMLSelectElement>("key-timbre").value, sliderValue("key_volume")),
+);
+byId("btn-preview-mouse").addEventListener("click", () =>
+  previewMouse(byId<HTMLSelectElement>("mouse-timbre").value, sliderValue("mouse_volume")),
 );
 
 // ---------- 控件 -> 设置 ----------
