@@ -1,3 +1,4 @@
+mod input;
 mod permissions;
 mod settings;
 
@@ -18,6 +19,7 @@ use tauri::{
 use tauri_plugin_autostart::{ManagerExt, MacosLauncher};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use input::Input;
 use settings::{CharacterInfo, Settings, SettingsPayload, CATALOG};
 
 /// 桌宠窗口在 100% 时的逻辑尺寸，与 tauri.conf.json 保持一致。
@@ -88,20 +90,20 @@ fn run_input_listener(app: &AppHandle, flags: &Arc<Flags>) {
     let flags = flags.clone();
     {
         let mut last_move = Instant::now();
-        let callback = move |event: rdev::Event| {
+        let callback = move |event: Input| {
             if flags.paused.load(Ordering::Relaxed) {
                 return;
             }
             let privacy = flags.privacy.load(Ordering::Relaxed);
-            let key_name = |k: rdev::Key| (!privacy).then(|| format!("{:?}", k));
+            let key_name = |k: String| (!privacy).then_some(k);
 
-            match event.event_type {
-                rdev::EventType::KeyPress(k) => emit_input(&app, "key_down", key_name(k)),
-                rdev::EventType::KeyRelease(k) => emit_input(&app, "key_up", key_name(k)),
-                rdev::EventType::ButtonPress(_) => emit_input(&app, "mouse_down", None),
-                rdev::EventType::ButtonRelease(_) => emit_input(&app, "mouse_up", None),
-                rdev::EventType::Wheel { .. } => emit_input(&app, "wheel", None),
-                rdev::EventType::MouseMove { .. } => {
+            match event {
+                Input::KeyDown(k) => emit_input(&app, "key_down", key_name(k)),
+                Input::KeyUp(k) => emit_input(&app, "key_up", key_name(k)),
+                Input::MouseDown => emit_input(&app, "mouse_down", None),
+                Input::MouseUp => emit_input(&app, "mouse_up", None),
+                Input::Wheel => emit_input(&app, "wheel", None),
+                Input::MouseMove => {
                     // 鼠标移动事件很密集，限制到约 60Hz。
                     if last_move.elapsed() >= Duration::from_millis(16) {
                         last_move = Instant::now();
@@ -110,8 +112,8 @@ fn run_input_listener(app: &AppHandle, flags: &Arc<Flags>) {
                 }
             }
         };
-        if let Err(e) = rdev::listen(callback) {
-            eprintln!("全局键鼠监听启动失败: {e:?}（macOS 请在「隐私与安全性 → 输入监控」授权）");
+        if let Err(e) = input::listen(callback) {
+            eprintln!("全局键鼠监听失败: {e}（macOS 请在「隐私与安全性 → 输入监控」授权）");
         }
     }
 }
