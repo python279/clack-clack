@@ -28,7 +28,8 @@ jobs:
           - platform: macos-latest
             target: aarch64-apple-darwin
             args: --target aarch64-apple-darwin
-          - platform: macos-13
+          # Intel 版在 Apple 芯片运行器上交叉编译（macos-13 运行器已排不上队）
+          - platform: macos-latest
             target: x86_64-apple-darwin
             args: --target x86_64-apple-darwin
           - platform: windows-latest

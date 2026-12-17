@@ -20,6 +20,8 @@ export interface Settings {
   key_volume: number;
   mouse_sound: boolean;
   mouse_volume: number;
+  /** 桌宠窗口位置（物理像素），由 Rust 维护 */
+  pet_pos: [number, number] | null;
 }
 
 export interface CharacterInfo {

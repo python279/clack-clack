@@ -60,6 +60,8 @@ pub struct Settings {
     pub key_volume: u32,
     pub mouse_sound: bool,
     pub mouse_volume: u32,
+    /// 桌宠窗口的物理像素位置，拖动停下后自动保存。由 Rust 维护，设置窗口提交时不会覆盖。
+    pub pet_pos: Option<(i32, i32)>,
 }
 
 impl Default for Settings {
@@ -85,6 +87,7 @@ impl Default for Settings {
             key_volume: 50,
             mouse_sound: true,
             mouse_volume: 50,
+            pet_pos: None,
         }
     }
 }

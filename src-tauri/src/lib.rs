@@ -12,8 +12,8 @@ use serde::Serialize;
 use tauri::{
     menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder},
     tray::TrayIconBuilder,
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl,
-    WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{ManagerExt, MacosLauncher};
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -167,6 +167,50 @@ fn set_character(app: &AppHandle, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 把当前窗口位置写入设置文件。不走 commit：拖动时不需要广播，也不需要刷新托盘。
+fn persist_position(app: &AppHandle) {
+    let Some(w) = main_window(app) else { return };
+    let Ok(pos) = w.outer_position() else { return };
+    let state = app.state::<AppState>();
+    let snapshot = {
+        let mut s = state.settings.lock().unwrap();
+        s.pet_pos = Some((pos.x, pos.y));
+        s.clone()
+    };
+    snapshot.save(&state.path);
+}
+
+/// 启动时恢复上次的位置。位置已不在任何显示器内（例如拔掉了外接屏）则保持默认位置。
+fn restore_position(app: &AppHandle, s: &Settings) {
+    let (Some((x, y)), Some(w)) = (s.pet_pos, main_window(app)) else { return };
+    let visible = app.available_monitors().unwrap_or_default().iter().any(|m| {
+        let (mx, my) = (m.position().x, m.position().y);
+        let (mw, mh) = (m.size().width as i32, m.size().height as i32);
+        x >= mx - 40 && x < mx + mw - 40 && y >= my && y < my + mh - 40
+    });
+    if visible {
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+/// 监听窗口移动，拖动停下 400ms 后保存一次位置。
+fn watch_position(app: &AppHandle) {
+    let Some(w) = main_window(app) else { return };
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    w.on_window_event(move |event| {
+        if let WindowEvent::Moved(_) = event {
+            let _ = tx.send(());
+        }
+    });
+    let app = app.clone();
+    std::thread::spawn(move || {
+        while rx.recv().is_ok() {
+            while rx.recv_timeout(Duration::from_millis(400)).is_ok() {}
+            persist_position(&app);
+        }
+    });
+}
+
 fn reset_pet_position(app: &AppHandle) {
     update(app, |s| s.show_pet = true);
     let scale = app.state::<AppState>().settings.lock().unwrap().pet_scale;
@@ -292,7 +336,9 @@ fn get_settings(app: AppHandle) -> SettingsPayload {
 
 /// 设置窗口提交完整设置。
 #[tauri::command]
-fn save_settings(app: AppHandle, settings: Settings) {
+fn save_settings(app: AppHandle, mut settings: Settings) {
+    // 位置只由 Rust 维护，避免设置窗口持有的旧值把它覆盖回去
+    settings.pet_pos = app.state::<AppState>().settings.lock().unwrap().pet_pos;
     commit(&app, settings);
 }
 
@@ -427,6 +473,8 @@ pub fn run() {
                 flags: flags.clone(),
             });
             apply_runtime(app.handle(), &settings);
+            restore_position(app.handle(), &settings);
+            watch_position(app.handle());
 
             let menu = build_menu(app.handle(), &app.state::<AppState>())?;
             let mut tray = TrayIconBuilder::with_id("main")
@@ -438,6 +486,11 @@ pub fn run() {
             tray.build(app)?;
 
             spawn_input_listener(app.handle().clone(), flags);
+
+            // 方便调试和自动化测试：启动时直接打开设置窗口
+            if std::env::args().any(|a| a == "--open-settings") {
+                let _ = open_settings_window(app.handle());
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
