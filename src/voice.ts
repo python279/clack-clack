@@ -23,13 +23,14 @@ const SOFT_CONTOURS: Contour[] = [
   [1.05, 1.15, 0.98], // 轻轻下落
   [0.98, 1.05, 1.18], // 撒娇式上扬
 ];
-/** 句尾：「嘛～」「嗯～？」 */
+/** 句尾：「嘛～～」「嗯～～？」，拖长并明显上扬 */
 const TAIL_CONTOURS: Contour[] = [
-  [1.0, 1.1, 1.35],
-  [1.1, 1.3, 1.15],
+  [1.0, 1.15, 1.5],
+  [1.05, 1.35, 1.25],
+  [0.98, 1.1, 1.4],
 ];
-/** 收尾的「哼～」：先扬后落 */
-const HMPH: Contour = [1.15, 1.3, 0.9];
+/** 收尾的「哼～～」：先扬后落 */
+const HMPH: Contour = [1.15, 1.35, 0.9];
 
 const pick = <T>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -75,6 +76,8 @@ function syllable(
   pitch: number,
   contour: Contour,
   gain: number,
+  /** 句尾拖音：颤音更明显、气声更重、收得更慢 */
+  tail = false,
 ) {
   const f0 = voice.f0 * pitch;
   const [s, p, e] = contour;
@@ -83,11 +86,11 @@ function syllable(
   panner.pan.value = voice.pan;
   panner.connect(out);
 
-  // 起音放缓、尾音自然收掉，避免「咔」的一下
+  // 起音放缓、尾音自然收掉，避免「咔」的一下；拖音保持更久再慢慢淡出
   const env = c.createGain();
   env.gain.setValueAtTime(0.0001, t);
-  env.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.04, dur * 0.3));
-  env.gain.setValueAtTime(gain, t + dur * 0.55);
+  env.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.05, dur * 0.3));
+  env.gain.setValueAtTime(gain, t + dur * (tail ? 0.4 : 0.55));
   env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   env.connect(panner);
 
@@ -99,17 +102,32 @@ function syllable(
 
   // 轻柔的颤音
   const lfo = c.createOscillator();
-  lfo.frequency.value = rand(5, 6.5);
+  lfo.frequency.value = tail ? rand(6, 7) : rand(5, 6.5);
   const lfoDepth = c.createGain();
-  lfoDepth.gain.value = f0 * 0.018;
+  lfoDepth.gain.value = f0 * (tail ? 0.035 : 0.018);
   lfo.connect(lfoDepth).connect(osc.frequency);
 
-  // 气声：噪声也经过同样的共振峰，让声音更细、更「虚」
+  // 气声：噪声也经过同样的共振峰，让声音更细、更「虚」，夹子音的关键
   const breath = c.createBufferSource();
   breath.buffer = noise;
   const breathLevel = c.createGain();
-  breathLevel.gain.value = 0.12;
+  breathLevel.gain.value = tail ? 0.4 : 0.28;
   breath.connect(breathLevel);
+
+  // 开口前的一小口气（类似轻轻的「h」）
+  const puff = c.createBufferSource();
+  puff.buffer = noise;
+  const puffBp = c.createBiquadFilter();
+  puffBp.type = "bandpass";
+  puffBp.frequency.value = rand(2500, 3500);
+  puffBp.Q.value = 0.8;
+  const puffEnv = c.createGain();
+  puffEnv.gain.setValueAtTime(0.0001, t - 0.03);
+  puffEnv.gain.exponentialRampToValueAtTime(gain * 0.18, t);
+  puffEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  puff.connect(puffBp).connect(puffEnv).connect(panner);
+  puff.start(Math.max(0, t - 0.03), Math.random() * (noise.duration - 0.1));
+  puff.stop(t + 0.06);
 
   const [f1, f2, f3] = pickVowel();
   (
@@ -169,9 +187,9 @@ function phrase(
 ): number {
   for (let i = 0; i < syllables; i++) {
     const last = i === syllables - 1;
-    const dur = (last ? rand(0.2, 0.26) : rand(0.1, 0.15)) / speed;
+    const dur = (last ? rand(0.34, 0.42) : rand(0.1, 0.15)) / speed;
     const contour = last ? pick(TAIL_CONTOURS) : pick(SOFT_CONTOURS);
-    syllable(c, out, noise, voice, t, dur, pitch, contour, gain);
+    syllable(c, out, noise, voice, t, dur, pitch, contour, gain, last);
     // 连读：下一个音节略早开始，衔接更顺
     t += dur * 0.88 + rand(0.005, 0.02) / speed;
   }
@@ -179,8 +197,8 @@ function phrase(
 }
 
 /**
- * 播放一段约 2.9 秒的拌嘴。vol 为 0-1。
- * 来者（A）先开口，原来的角色（B）回嘴，后面抢着说，最后各自轻轻「哼～」一声。
+ * 播放一段约 3 秒的拌嘴。vol 为 0-1。
+ * 来者（A）先开口，原来的角色（B）回嘴，后面抢着说，最后各自轻轻「哼～～」一声。
  */
 export function argue(c: AudioContext, noise: AudioBuffer, vol: number): void {
   // 柔化高频，再压一下峰值，两人同时说话时不会爆音
@@ -199,14 +217,14 @@ export function argue(c: AudioContext, noise: AudioBuffer, vol: number): void {
   const g = 0.45;
   let t = c.currentTime + 0.05;
 
-  t = phrase(c, soften, noise, a, t, 4, 1.0, g) + 0.1;
-  t = phrase(c, soften, noise, b, t, 4, 1.02, g) + 0.08;
-  t = phrase(c, soften, noise, a, t, 3, 1.06, g * 1.05, 1.1) + 0.05;
+  t = phrase(c, soften, noise, a, t, 3, 1.0, g) + 0.1;
+  t = phrase(c, soften, noise, b, t, 3, 1.02, g) + 0.08;
+  t = phrase(c, soften, noise, a, t, 2, 1.06, g * 1.05, 1.1) + 0.05;
   // 抢话：B 还没说完 A 就插进来
-  const bEnd = phrase(c, soften, noise, b, t, 4, 1.08, g, 1.15);
-  const aEnd = phrase(c, soften, noise, a, t + 0.2, 3, 1.1, g, 1.15);
-  t = Math.max(aEnd, bEnd) + 0.1;
+  const bEnd = phrase(c, soften, noise, b, t, 3, 1.08, g, 1.15);
+  const aEnd = phrase(c, soften, noise, a, t + 0.2, 2, 1.1, g, 1.15);
+  t = Math.max(aEnd, bEnd) + 0.08;
 
-  syllable(c, soften, noise, b, t, 0.3, 1.0, HMPH, g * 0.9);
-  syllable(c, soften, noise, a, t + 0.14, 0.3, 1.04, HMPH, g * 0.9);
+  syllable(c, soften, noise, b, t, 0.45, 1.0, HMPH, g * 0.9, true);
+  syllable(c, soften, noise, a, t + 0.15, 0.45, 1.04, HMPH, g * 0.9, true);
 }
