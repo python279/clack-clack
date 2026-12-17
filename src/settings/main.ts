@@ -115,6 +115,9 @@ byId("btn-find-pet").addEventListener("click", () => {
 byId("btn-im-settings").addEventListener("click", () => {
   invoke("open_input_monitoring_settings").catch((e) => console.error(e));
 });
+byId("btn-im-relaunch").addEventListener("click", () => {
+  invoke("relaunch_app").catch((e) => console.error(e));
+});
 byId("btn-quit").addEventListener("click", () => {
   invoke("quit_app").catch((e) => console.error(e));
 });
@@ -211,6 +214,7 @@ function sync(p: SettingsPayload) {
     el.textContent = granted ? "已允许" : "未允许";
     el.className = `status ${granted ? "ok" : "warn"}`;
   });
+  byId("btn-im-relaunch").hidden = granted;
 }
 
 async function start() {

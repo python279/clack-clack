@@ -62,8 +62,31 @@ fn emit_input(app: &AppHandle, kind: &'static str, key: Option<String>) {
 }
 
 /// 在独立线程里监听全局键鼠事件。
+///
+/// macOS 没有输入监控权限时：先向系统申请（弹出授权对话框），
+/// 然后每隔 2 秒检查一次，授权后自动开始监听，不需要手动重启。
 fn spawn_input_listener(app: AppHandle, flags: Arc<Flags>) {
     std::thread::spawn(move || {
+        if !permissions::input_monitoring_granted() {
+            permissions::request_input_monitoring();
+            while !permissions::input_monitoring_granted() {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            // 通知设置窗口刷新权限状态
+            let _ = app.emit("settings-changed", payload(&app));
+        }
+        loop {
+            run_input_listener(&app, &flags);
+            // 监听意外退出后稍等再重试
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    });
+}
+
+fn run_input_listener(app: &AppHandle, flags: &Arc<Flags>) {
+    let app = app.clone();
+    let flags = flags.clone();
+    {
         let mut last_move = Instant::now();
         let callback = move |event: rdev::Event| {
             if flags.paused.load(Ordering::Relaxed) {
@@ -90,7 +113,7 @@ fn spawn_input_listener(app: AppHandle, flags: Arc<Flags>) {
         if let Err(e) = rdev::listen(callback) {
             eprintln!("全局键鼠监听启动失败: {e:?}（macOS 请在「隐私与安全性 → 输入监控」授权）");
         }
-    });
+    }
 }
 
 // ---------- 设置的唯一写入路径 ----------
@@ -389,7 +412,14 @@ fn find_pet(app: AppHandle) {
 
 #[tauri::command]
 fn open_input_monitoring_settings() {
+    // 先申请（首次会弹出系统授权框并把应用加入列表），再打开系统设置页。
+    permissions::request_input_monitoring();
     permissions::open_input_monitoring_settings();
+}
+
+#[tauri::command]
+fn relaunch_app(app: AppHandle) {
+    app.restart();
 }
 
 #[tauri::command]
@@ -453,6 +483,7 @@ pub fn run() {
             open_settings,
             find_pet,
             open_input_monitoring_settings,
+            relaunch_app,
             app_version,
             quit_app,
             check_update,
