@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { KEY_TIMBRES, MOUSE_TIMBRES, previewKey, previewMouse } from "../sound";
+import { KEY_TIMBRES, MOUSE_TIMBRES, previewClash, previewKey, previewMouse } from "../sound";
 import type { SettingsPayload } from "../types";
 
 /**
@@ -48,6 +48,7 @@ byId("btn-preview-key").addEventListener("click", () =>
 byId("btn-preview-mouse").addEventListener("click", () =>
   previewMouse(byId<HTMLSelectElement>("mouse-timbre").value, sliderValue("mouse_volume")),
 );
+byId("btn-preview-clash").addEventListener("click", () => previewClash());
 
 // ---------- 控件 -> 设置 ----------
 

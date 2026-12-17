@@ -3,6 +3,7 @@
  * 每种音色由若干「层」叠加：滤波噪声模拟碰撞/摩擦，振荡器模拟腔体共鸣和金属回响。
  * 音量、开关和音色由设置决定，通过 configureSound 同步。
  */
+import { argue } from "./voice";
 
 type Layer =
   | {
@@ -279,21 +280,16 @@ export function previewMouse(id: string, volume: number): void {
   play(timbre, volume / 100, 1, 0.18);
 }
 
-/** 对峙音效：两下短促的电子音。 */
+const CLASH_VOLUME = 0.7;
+
+/** 对峙配音：两个角色叽叽喳喳吵一架（约 2.8 秒）。 */
 export function playClash(): void {
   if (!cfg.clash) return;
+  previewClash();
+}
+
+/** 试听对峙配音，不受开关影响。 */
+export function previewClash(): void {
   const c = getCtx();
-  const now = c.currentTime;
-  [0, 0.12].forEach((offset, i) => {
-    const osc = c.createOscillator();
-    osc.type = "square";
-    osc.frequency.value = i === 0 ? 990 : 660;
-    const env = c.createGain();
-    env.gain.setValueAtTime(0.0001, now + offset);
-    env.gain.exponentialRampToValueAtTime(0.2 * 0.5, now + offset + 0.01);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.18);
-    osc.connect(env).connect(c.destination);
-    osc.start(now + offset);
-    osc.stop(now + offset + 0.2);
-  });
+  argue(c, noiseBuffer(c), CLASH_VOLUME);
 }
