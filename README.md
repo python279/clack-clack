@@ -57,6 +57,8 @@ npm run tauri build    # 打包
 
 调试时可以加启动参数 `--open-settings` 直接打开设置窗口。
 
+本地打包测试（macOS）：`./scripts/build-local.sh` 会打包、安装到 `/Applications` 并启动。如果登录钥匙串里有名为「Belle Clack Local Signing」的代码签名证书（可用钥匙串访问 → 证书助理 → 创建证书，类型选「代码签名」），会用它签名，签名在多次打包之间不变，输入监控只需授权一次；否则使用 ad-hoc 签名，每次打包后需要重新授权。
+
 目录结构：
 
 | 路径 | 说明 |
