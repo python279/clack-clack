@@ -1,30 +1,35 @@
 /**
- * 换班对峙时的「吵架」拟声：两个女声叽叽喳喳，听不出具体字，只有语气。
+ * 换班对峙时的「拌嘴」拟声：两个女声软软地吵几句，听不出具体字，只有语气。
  *
- * 每个音节 = 锯齿波（声带）→ 三个并联带通滤波（元音共振峰）→ 包络，
- * 部分音节前加一小段高频噪声模拟辅音。音高在音节内起伏、在整段里逐渐升高，表现越吵越凶。
+ * 每个音节 = 柔和的声带波形（谐波快速衰减）+ 少量气声 → 三个并联带通滤波（元音共振峰）→ 包络。
+ * 音高偏高、共振峰上移（小声道、微笑口型），起音缓、句尾上扬拖长，听起来温柔带点夹子音。
  */
 
-/** 女声元音共振峰 F1/F2/F3（Hz） */
+/** 少女声元音共振峰 F1/F2/F3（Hz），已整体上移 */
 const VOWELS: [number, number, number][] = [
-  [850, 1220, 2810], // a
-  [600, 2300, 2900], // e
-  [350, 2800, 3300], // i
-  [560, 950, 2800], // o
-  [400, 1000, 2700], // u
+  [900, 1400, 3100], // a
+  [650, 2450, 3200], // e
+  [380, 3000, 3700], // i
+  [600, 1050, 3000], // o
+  [430, 1150, 2900], // u
 ];
-/** 吵架时 a、i 更多，听起来更尖 */
-const VOWEL_WEIGHTS = [0.35, 0.2, 0.3, 0.1, 0.05];
+/** 多用 i、a、u，听起来更软萌（「嘤」「嘛」「呜」） */
+const VOWEL_WEIGHTS = [0.3, 0.15, 0.3, 0.05, 0.2];
 
 /** 音节内的音高走势（相对基频）：起点、峰值、终点 */
 type Contour = [number, number, number];
-const ANGRY_CONTOURS: Contour[] = [
-  [1.0, 1.35, 1.1], // 质问式上扬
-  [1.3, 1.4, 0.95], // 斥责式下压
-  [1.1, 1.5, 1.3], // 尖叫式
-  [1.0, 1.2, 1.25],
+const SOFT_CONTOURS: Contour[] = [
+  [1.0, 1.12, 1.05], // 平稳带一点起伏
+  [1.05, 1.15, 0.98], // 轻轻下落
+  [0.98, 1.05, 1.18], // 撒娇式上扬
 ];
-const HMPH: Contour = [1.25, 1.3, 0.75];
+/** 句尾：「嘛～」「嗯～？」 */
+const TAIL_CONTOURS: Contour[] = [
+  [1.0, 1.1, 1.35],
+  [1.1, 1.3, 1.15],
+];
+/** 收尾的「哼～」：先扬后落 */
+const HMPH: Contour = [1.15, 1.3, 0.9];
 
 const pick = <T>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -38,8 +43,23 @@ function pickVowel(): [number, number, number] {
   return VOWELS[0];
 }
 
+/** 柔和的声带波形：第 n 次谐波幅度约 1/n^1.8，比锯齿波（1/n）温和得多。 */
+const glottalWaves = new WeakMap<AudioContext, PeriodicWave>();
+function glottalWave(c: AudioContext): PeriodicWave {
+  let wave = glottalWaves.get(c);
+  if (!wave) {
+    const n = 32;
+    const real = new Float32Array(n);
+    const imag = new Float32Array(n);
+    for (let i = 1; i < n; i++) imag[i] = 1 / Math.pow(i, 1.8);
+    wave = c.createPeriodicWave(real, imag);
+    glottalWaves.set(c, wave);
+  }
+  return wave;
+}
+
 interface Voice {
-  /** 基频（Hz），女声大约 250-400 */
+  /** 基频（Hz） */
   f0: number;
   /** 声像左右位置 -1..1 */
   pan: number;
@@ -63,65 +83,79 @@ function syllable(
   panner.pan.value = voice.pan;
   panner.connect(out);
 
+  // 起音放缓、尾音自然收掉，避免「咔」的一下
   const env = c.createGain();
   env.gain.setValueAtTime(0.0001, t);
-  env.gain.exponentialRampToValueAtTime(gain, t + 0.015);
-  env.gain.setValueAtTime(gain, t + dur * 0.6);
+  env.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.04, dur * 0.3));
+  env.gain.setValueAtTime(gain, t + dur * 0.55);
   env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   env.connect(panner);
 
   const osc = c.createOscillator();
-  osc.type = "sawtooth";
+  osc.setPeriodicWave(glottalWave(c));
   osc.frequency.setValueAtTime(f0 * s, t);
-  osc.frequency.linearRampToValueAtTime(f0 * p, t + dur * 0.4);
+  osc.frequency.linearRampToValueAtTime(f0 * p, t + dur * 0.45);
   osc.frequency.linearRampToValueAtTime(f0 * e, t + dur);
 
-  // 颤音让声音更像人声
+  // 轻柔的颤音
   const lfo = c.createOscillator();
-  lfo.frequency.value = rand(6, 9);
+  lfo.frequency.value = rand(5, 6.5);
   const lfoDepth = c.createGain();
-  lfoDepth.gain.value = f0 * 0.03;
+  lfoDepth.gain.value = f0 * 0.018;
   lfo.connect(lfoDepth).connect(osc.frequency);
+
+  // 气声：噪声也经过同样的共振峰，让声音更细、更「虚」
+  const breath = c.createBufferSource();
+  breath.buffer = noise;
+  const breathLevel = c.createGain();
+  breathLevel.gain.value = 0.12;
+  breath.connect(breathLevel);
 
   const [f1, f2, f3] = pickVowel();
   (
     [
-      [f1, 6, 1],
-      [f2, 12, 0.55],
-      [f3, 15, 0.3],
+      [f1, 5, 1],
+      [f2, 9, 0.5],
+      [f3, 10, 0.25],
     ] as const
   ).forEach(([freq, q, g]) => {
     const bp = c.createBiquadFilter();
     bp.type = "bandpass";
-    bp.frequency.value = freq * rand(0.95, 1.08);
+    bp.frequency.value = freq * rand(0.97, 1.06);
     bp.Q.value = q;
     const level = c.createGain();
-    level.gain.value = g * 4;
-    osc.connect(bp).connect(level).connect(env);
+    level.gain.value = g * 3;
+    osc.connect(bp);
+    breathLevel.connect(bp);
+    bp.connect(level).connect(env);
   });
 
   osc.start(t);
   lfo.start(t);
+  breath.start(t, Math.random() * (noise.duration - dur - 0.1));
   osc.stop(t + dur + 0.02);
   lfo.stop(t + dur + 0.02);
+  breath.stop(t + dur + 0.02);
 
-  // 一半音节带辅音（s/ch/t 之类的气流声）
-  if (Math.random() < 0.5) {
+  // 少量轻柔的辅音（s/x 之类），音量很低，不刺耳
+  if (Math.random() < 0.25) {
     const src = c.createBufferSource();
     src.buffer = noise;
-    const hp = c.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = rand(3000, 5500);
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = rand(5000, 7000);
+    bp.Q.value = 1.5;
     const nEnv = c.createGain();
-    nEnv.gain.setValueAtTime(gain * 0.5, t);
-    nEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
-    src.connect(hp).connect(nEnv).connect(panner);
+    nEnv.gain.setValueAtTime(0.0001, t);
+    nEnv.gain.exponentialRampToValueAtTime(gain * 0.25, t + 0.01);
+    nEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+    src.connect(bp).connect(nEnv).connect(panner);
     src.start(t, Math.random() * (noise.duration - 0.1));
-    src.stop(t + 0.04);
+    src.stop(t + 0.05);
   }
 }
 
-/** 一句话：若干音节连读。返回这句话结束的时间。 */
+/** 一句话：若干音节连读，句尾拖长上扬。返回这句话结束的时间。 */
 function phrase(
   c: AudioContext,
   out: AudioNode,
@@ -134,40 +168,45 @@ function phrase(
   speed = 1,
 ): number {
   for (let i = 0; i < syllables; i++) {
-    const dur = rand(0.07, 0.12) / speed;
-    // 句尾音节拖长、音更高，像在质问
     const last = i === syllables - 1;
-    syllable(c, out, noise, voice, t, last ? dur * 1.6 : dur, pitch * (last ? 1.1 : 1), pick(ANGRY_CONTOURS), gain);
-    t += (last ? dur * 1.6 : dur) + rand(0.015, 0.04) / speed;
+    const dur = (last ? rand(0.2, 0.26) : rand(0.1, 0.15)) / speed;
+    const contour = last ? pick(TAIL_CONTOURS) : pick(SOFT_CONTOURS);
+    syllable(c, out, noise, voice, t, dur, pitch, contour, gain);
+    // 连读：下一个音节略早开始，衔接更顺
+    t += dur * 0.88 + rand(0.005, 0.02) / speed;
   }
   return t;
 }
 
 /**
- * 播放一段约 2.8 秒的吵架。vol 为 0-1。
- * 来者（A）先发难，原来的角色（B）回嘴，逐渐升级到同时说话，最后各自「哼」一声。
+ * 播放一段约 2.9 秒的拌嘴。vol 为 0-1。
+ * 来者（A）先开口，原来的角色（B）回嘴，后面抢着说，最后各自轻轻「哼～」一声。
  */
 export function argue(c: AudioContext, noise: AudioBuffer, vol: number): void {
-  const out = c.createDynamicsCompressor();
-  out.threshold.value = -18;
-  out.ratio.value = 6;
+  // 柔化高频，再压一下峰值，两人同时说话时不会爆音
+  const soften = c.createBiquadFilter();
+  soften.type = "lowpass";
+  soften.frequency.value = 6500;
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -20;
+  comp.ratio.value = 4;
   const master = c.createGain();
   master.gain.value = vol;
-  out.connect(master).connect(c.destination);
+  soften.connect(comp).connect(master).connect(c.destination);
 
-  const a: Voice = { f0: rand(330, 370), pan: -0.35 };
-  const b: Voice = { f0: rand(280, 310), pan: 0.35 };
-  const g = 0.5;
+  const a: Voice = { f0: rand(470, 520), pan: -0.3 };
+  const b: Voice = { f0: rand(420, 460), pan: 0.3 };
+  const g = 0.45;
   let t = c.currentTime + 0.05;
 
-  t = phrase(c, out, noise, a, t, 4, 1.0, g) + 0.08;
-  t = phrase(c, out, noise, b, t, 5, 1.05, g, 1.1) + 0.06;
-  t = phrase(c, out, noise, a, t, 3, 1.15, g * 1.1, 1.2) + 0.04;
+  t = phrase(c, soften, noise, a, t, 4, 1.0, g) + 0.1;
+  t = phrase(c, soften, noise, b, t, 4, 1.02, g) + 0.08;
+  t = phrase(c, soften, noise, a, t, 3, 1.06, g * 1.05, 1.1) + 0.05;
   // 抢话：B 还没说完 A 就插进来
-  const bEnd = phrase(c, out, noise, b, t, 5, 1.2, g * 1.1, 1.3);
-  const aEnd = phrase(c, out, noise, a, t + 0.18, 5, 1.25, g * 1.15, 1.35);
+  const bEnd = phrase(c, soften, noise, b, t, 4, 1.08, g, 1.15);
+  const aEnd = phrase(c, soften, noise, a, t + 0.2, 3, 1.1, g, 1.15);
   t = Math.max(aEnd, bEnd) + 0.1;
 
-  syllable(c, out, noise, b, t, 0.28, 1.0, HMPH, g);
-  syllable(c, out, noise, a, t + 0.12, 0.28, 1.05, HMPH, g);
+  syllable(c, soften, noise, b, t, 0.3, 1.0, HMPH, g * 0.9);
+  syllable(c, soften, noise, a, t + 0.14, 0.3, 1.04, HMPH, g * 0.9);
 }
