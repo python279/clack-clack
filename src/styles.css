@@ -1,0 +1,200 @@
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+#root {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 320px;
+  height: 260px;
+  transform-origin: 0 0;
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* 减少动态效果：关闭待机晃动、对峙晃动和气泡跳动 */
+body.reduce-motion .figure svg,
+body.reduce-motion #burst {
+  animation: none !important;
+}
+
+/* 每个角色占满窗口，换班时通过 WAAPI 水平移动 */
+.figure {
+  position: absolute;
+  inset: 0;
+}
+.figure svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none; /* 拖拽由 .figure 上的 data-tauri-drag-region 处理 */
+}
+
+/* ---- 坐席：键盘只在坐下后出现 ---- */
+.desk {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.figure.seated .desk {
+  opacity: 1;
+}
+.hand-l,
+.hand-r,
+.mouse {
+  transition:
+    transform 70ms ease-out,
+    opacity 0.3s ease;
+}
+.figure:not(.seated) .hand-l,
+.figure:not(.seated) .hand-r,
+.figure:not(.seated) .mouse {
+  opacity: 0;
+}
+
+/* 手：按下时下压，鼠标模式时移动到鼠标上 */
+.hand-l.down,
+.hand-r.down {
+  transform: translateY(7px);
+}
+.hand-r.on-mouse {
+  transform: translate(72px, 14px);
+}
+.hand-r.on-mouse.wiggle {
+  transform: translate(76px, 6px);
+}
+.mouse.moving {
+  transform: translate(4px, -6px);
+}
+
+/* ---- 换班动画中的身体状态 ---- */
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes lean {
+  from {
+    transform: translateX(-3px);
+  }
+  to {
+    transform: translateX(3px);
+  }
+}
+.figure.walking svg {
+  animation: bob 0.45s ease-in-out infinite;
+}
+.figure.facing svg {
+  animation: lean 0.5s ease-in-out infinite alternate;
+}
+
+/* 对峙时的"!!"气泡 */
+#burst {
+  position: absolute;
+  left: 150px;
+  top: 30px;
+  font-size: 28px;
+  font-weight: 800;
+  color: #ff5a7a;
+  opacity: 0;
+  pointer-events: none;
+}
+#stage.clashing ~ #burst {
+  animation: burst 0.5s ease-in-out infinite alternate;
+}
+@keyframes burst {
+  from {
+    opacity: 0.3;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+/* 名牌：换班时和改名后短暂显示 */
+#nameplate {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(40, 30, 50, 0.7);
+  color: #fff;
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+#nameplate.show {
+  opacity: 1;
+}
+
+/* 改名输入框 */
+#rename {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 180px;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border: 1px solid #b59ad0;
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+  background: #fff;
+  color: #2a1d33;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#rename[hidden] {
+  display: none;
+}
+
+/* 按键名浮出 */
+#keylabels {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 150px;
+  height: 0;
+  pointer-events: none;
+}
+.keylabel {
+  position: absolute;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(40, 30, 50, 0.85);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: float-up 700ms ease-out forwards;
+}
+@keyframes float-up {
+  from {
+    opacity: 1;
+    margin-top: 0;
+  }
+  to {
+    opacity: 0;
+    margin-top: -42px;
+  }
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>Belle Clack</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <!-- 320x260 的设计画布，桌宠大小和现实镜像通过 transform 作用于它 -->
+    <div id="root">
+      <div id="stage"></div>
+      <div id="burst">!!</div>
+      <div id="nameplate"></div>
+      <div id="keylabels"></div>
+      <input id="rename" maxlength="12" hidden />
+    </div>
+  </body>
+</html>

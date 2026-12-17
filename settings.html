@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/settings/settings.css" />
+    <title>设置</title>
+    <script type="module" src="/src/settings/main.ts" defer></script>
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="sidebar-title">设置</div>
+        <nav>
+          <button class="nav-item active" data-page="general">通用</button>
+          <button class="nav-item" data-page="sync">键鼠同步</button>
+          <button class="nav-item" data-page="privacy">隐私与权限</button>
+          <button class="nav-item" data-page="about">关于</button>
+        </nav>
+        <div class="sidebar-foot">
+          <div>
+            <div class="app-name">Belle Clack</div>
+            <div class="app-ver" data-app-version></div>
+          </div>
+          <button class="icon-btn" id="btn-quit" title="退出">⏻</button>
+        </div>
+      </aside>
+
+      <main class="content">
+        <!-- ============ 通用 ============ -->
+        <section class="page active" data-page="general">
+          <h1>通用</h1>
+
+          <h2>外观与动效</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">角色</div>
+                <div class="desc">切换当前坐在键盘前的角色，也可以在右键菜单的「换班」里选择</div>
+              </div>
+              <div class="control">
+                <select data-key="character" id="character-select"></select>
+                <button class="btn" id="btn-rename-open">改名</button>
+              </div>
+            </div>
+            <div class="row" id="rename-row" hidden>
+              <input type="text" id="rename-input" maxlength="12" placeholder="最多 12 个字" />
+              <button class="btn primary" id="rename-save">保存</button>
+              <button class="btn" id="rename-cancel">取消</button>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">换班动画</div>
+                <div class="desc">换角色时播放两个角色交接的动画；关闭则直接切换</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="transition" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">自动换班</div>
+                <div class="desc">按设定时长依次切换角色，修改时间后重新计时</div>
+              </div>
+              <div class="control">
+                <input type="number" class="num" min="1" max="240" data-key="auto_switch_minutes" />
+                <span class="unit">分钟</span>
+                <label class="switch"><input type="checkbox" data-key="auto_switch" /><span></span></label>
+              </div>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">对峙配音</div>
+                <div class="desc">换班动画中，两个角色对峙时播放音效</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="clash_sound" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text"><div class="title">桌宠大小</div></div>
+              <div class="control">
+                <input type="range" min="50" max="150" step="5" data-key="pet_scale" class="slider" />
+                <span class="value" data-value-for="pet_scale" data-suffix="%"></span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">现实镜像</div>
+                <div class="desc">水平翻转桌宠与键鼠画面，使动作方向与现实双手一致</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="mirror" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">减少动态效果</div>
+                <div class="desc">关闭待机晃动和气泡跳动，保留敲击反馈</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="reduce_motion" /><span></span></label>
+            </div>
+          </div>
+
+          <h2>行为</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">显示桌宠</div>
+                <div class="desc">关闭后桌宠会隐藏，可从菜单栏（托盘）图标重新打开</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="show_pet" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">工作 / 视频模式 <span class="tag">待实现</span></div>
+                <div class="desc">选择本机应用，全屏时自动隐藏桌宠</div>
+              </div>
+              <label class="switch"><input type="checkbox" disabled /><span></span></label>
+            </div>
+          </div>
+
+          <h2>桌面窗口</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">始终置顶</div>
+                <div class="desc">让桌宠显示在其他窗口上方</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="always_on_top" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">在所有桌面显示</div>
+                <div class="desc">切换桌面时，桌宠跟过来</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="all_desktops" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">鼠标穿透</div>
+                <div class="desc">点击会穿过桌宠，落到后面的窗口。关闭时可用托盘菜单的「切换完全穿透」</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="click_through" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">桌宠位置</div>
+                <div class="desc">将桌宠移回屏幕可见区域</div>
+              </div>
+              <button class="btn" id="btn-find-pet">找回桌宠</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 键鼠同步 ============ -->
+        <section class="page" data-page="sync">
+          <h1>键鼠同步</h1>
+
+          <h2>工作台模式</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">当前操作台</div>
+                <div class="desc">Party Time 模式会停止监听键鼠，改为跟随电脑正在播放的音乐打碟</div>
+              </div>
+              <select disabled>
+                <option>牛马模式</option>
+                <option disabled>Party Time（待实现）</option>
+              </select>
+            </div>
+          </div>
+
+          <h2>连接状态</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">全局键鼠监听</div>
+                <div class="desc">桌宠正在跟随键盘和鼠标</div>
+              </div>
+              <span class="status" data-im-status></span>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">暂停键鼠同步</div>
+                <div class="desc">暂停期间，桌宠会停止跟随键盘和鼠标</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="paused" /><span></span></label>
+            </div>
+          </div>
+
+          <h2>键盘反馈</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">键盘布局 <span class="tag">待实现</span></div>
+              </div>
+              <select disabled><option>自动（跟随系统输入法）</option></select>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">数字小键盘 <span class="tag">待实现</span></div>
+                <div class="desc">在键盘侧面显示独立的数字小键盘区</div>
+              </div>
+              <label class="switch"><input type="checkbox" disabled /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">按键气泡</div>
+                <div class="desc">按下键盘时，在桌宠上方显示键名</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="key_bubble" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">键帽刻字 <span class="tag">待实现</span></div>
+                <div class="desc">在桌宠的键盘上显示按键字符</div>
+              </div>
+              <label class="switch"><input type="checkbox" disabled /><span></span></label>
+            </div>
+          </div>
+
+          <h2>键鼠音效</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">键盘敲击声</div>
+                <div class="desc">实际按下时播放一次，长按不会连续播放</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="key_sound" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">键盘音色 <span class="tag">待实现</span></div>
+              </div>
+              <select disabled><option>默认</option></select>
+            </div>
+            <div class="row">
+              <div class="text"><div class="title">键盘音量</div></div>
+              <div class="control">
+                <input type="range" min="0" max="100" step="1" data-key="key_volume" class="slider" />
+                <span class="value" data-value-for="key_volume" data-suffix="%"></span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">鼠标点击声</div>
+                <div class="desc">点击左键时播放</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="mouse_sound" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">鼠标音量</div>
+              </div>
+              <div class="control">
+                <input type="range" min="0" max="100" step="1" data-key="mouse_volume" class="slider" />
+                <span class="value" data-value-for="mouse_volume" data-suffix="%"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 隐私与权限 ============ -->
+        <section class="page" data-page="privacy">
+          <h1>隐私与权限</h1>
+
+          <h2>隐私</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">隐私模式</div>
+                <div class="desc">打字时只显示双爪轻拍，隐藏键名和具体键位</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="privacy" /><span></span></label>
+            </div>
+          </div>
+          <p class="footnote">键鼠状态只在本机内存中处理，不保存按键记录，也不上传任何数据。</p>
+
+          <h2>启动方式</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">开机自启</div>
+                <div class="desc">登录系统时自动打开 Belle Clack</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="autostart" /><span></span></label>
+            </div>
+          </div>
+
+          <h2>系统权限</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">输入监控</div>
+                <div class="desc">允许桌宠在其他应用中监听键鼠。未授权时，请在系统设置中勾选 Belle Clack</div>
+              </div>
+              <div class="control">
+                <span class="status" data-im-status></span>
+                <button class="btn" id="btn-im-settings">系统设置</button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">辅助功能 <span class="tag">待实现</span></div>
+                <div class="desc">用于识别密码输入框，目前未使用</div>
+              </div>
+              <button class="btn" disabled>授权辅助功能</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 关于 ============ -->
+        <section class="page" data-page="about">
+          <h1>关于</h1>
+
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title big">Belle Clack</div>
+                <div class="desc">一只陪你敲键盘的桌宠。</div>
+                <div class="desc" data-app-version></div>
+              </div>
+            </div>
+          </div>
+
+          <h2>版本更新</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">检查更新 <span class="tag">待实现</span></div>
+                <div class="desc">尚未配置更新渠道</div>
+              </div>
+              <button class="btn" disabled>重新检查</button>
+            </div>
+          </div>
+
+          <h2>关于隐私</h2>
+          <div class="card">
+            <div class="row column">
+              <p class="prose">Belle Clack 不采集任何个人信息，不保存按键记录，也不上传任何数据。</p>
+              <p class="prose">本应用目前不会发起任何网络请求。键鼠事件只在本机驱动动画。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
