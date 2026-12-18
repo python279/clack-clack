@@ -18,6 +18,7 @@ import {
   DESK,
   GROUND,
   H_FULL,
+  KB_AREA,
   MOUSE_POS,
   W,
   geoFor,
@@ -92,7 +93,7 @@ export function renderFigure(d: CharacterDef, kb: KeyboardOptions): string {
     ${phones(p)}
   </g></g>
   <g class="desk">${desk(p, kb)}</g>
-  <g class="mouse" data-j="mouse"><rect x="${MOUSE_POS.x - 11}" y="${MOUSE_POS.y - 16}" width="22" height="32" rx="10" fill="${p.keyCap}" stroke="${p.deskBase}" stroke-width="2"/><line x1="${MOUSE_POS.x}" y1="${MOUSE_POS.y - 16}" x2="${MOUSE_POS.x}" y2="${MOUSE_POS.y - 4}" stroke="${p.deskBase}" stroke-width="1.5"/></g>
+  <g class="mouse" data-j="mouse">${mouse(p)}</g>
   ${arm("L")}${arm("R")}
 </svg>`;
 }
@@ -124,12 +125,21 @@ function stool(g: Geo, p: Palette): string {
   </g>`;
 }
 
+/** 鼠标：和键盘一样朝向角色，按键一端对着画面前方（观众），手握的后端靠近角色 */
+function mouse(p: Palette): string {
+  const { x, y } = MOUSE_POS;
+  return `
+    <rect x="${x - 11}" y="${y - 16}" width="22" height="32" rx="10" fill="${p.keyCap}" stroke="${p.deskBase}" stroke-width="2"/>
+    <path d="M${x - 10} ${y + 5} H${x + 10} M${x} ${y + 5} V${y + 15}" stroke="${p.deskBase}" stroke-width="1.5" fill="none"/>
+    <rect x="${x - 2}" y="${y - 3}" width="4" height="8" rx="2" fill="${p.deskBase}"/>`;
+}
+
 function desk(p: Palette, kb: KeyboardOptions): string {
   const top = shade(p.deskBase, 0.12);
   return `
     <rect x="${DESK.x}" y="${DESK.y}" width="${DESK.w}" height="${DESK.h}" rx="9" fill="${p.deskBase}"/>
     <rect x="${DESK.x}" y="${DESK.y}" width="${DESK.w}" height="7" rx="3.5" fill="${top}"/>
-    <rect x="62" y="${DESK.y + 2}" width="196" height="${DESK.h - 4}" rx="7" fill="${shade(p.deskBase, -0.06)}"/>
+    <rect x="${KB_AREA.x - 4}" y="${DESK.y + 2}" width="${KB_AREA.w + 8}" height="${DESK.h - 4}" rx="7" fill="${shade(p.deskBase, -0.06)}"/>
     <g class="kb">${renderKeyboard(kb, p.keyCap, p.deskBase)}</g>
     ${djDeck(p)}`;
 }
