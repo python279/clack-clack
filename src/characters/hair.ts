@@ -46,8 +46,8 @@ export function hairParts(style: HairStyle, fr: Fringe, p: Palette, accent: stri
           `<path d="M108 120 C106 170 108 210 114 236 M212 120 C214 170 212 210 206 236" stroke="${s}" stroke-width="3" fill="none" opacity="0.35"/>`,
         front:
           front0 +
-          `<path d="M121 92 C112 130 112 170 118 206 L133 202 C129 166 131 130 135 98Z" fill="${h}"/>` +
-          `<path d="M199 92 C208 130 208 170 202 206 L187 202 C191 166 189 130 185 98Z" fill="${h}"/>`,
+          `<path d="M121 82 C112 130 112 170 118 206 L133 202 C129 166 131 130 135 98Z" fill="${h}"/>` +
+          `<path d="M199 82 C208 130 208 170 202 206 L187 202 C191 166 189 130 185 98Z" fill="${h}"/>`,
       };
     case "wavy": {
       let curls = "";
@@ -61,8 +61,8 @@ export function hairParts(style: HairStyle, fr: Fringe, p: Palette, accent: stri
           `<path d="M104 120 C98 150 112 170 104 200 M216 120 C222 150 208 170 216 200" stroke="${s}" stroke-width="3" fill="none" opacity="0.35"/>`,
         front:
           front0 +
-          `<path d="M121 92 C108 120 124 146 112 176 C108 192 118 204 124 210 L138 204 C130 186 140 170 132 150 C128 130 138 112 136 98Z" fill="${h}"/>` +
-          `<path d="M199 92 C212 120 196 146 208 176 C212 192 202 204 196 210 L182 204 C190 186 180 170 188 150 C192 130 182 112 184 98Z" fill="${h}"/>`,
+          `<path d="M121 82 C108 120 124 146 112 176 C108 192 118 204 124 210 L138 204 C130 186 140 170 132 150 C128 130 138 112 136 98Z" fill="${h}"/>` +
+          `<path d="M199 82 C212 120 196 146 208 176 C212 192 202 204 196 210 L182 204 C190 186 180 170 188 150 C192 130 182 112 184 98Z" fill="${h}"/>`,
       };
     }
     case "bob":
@@ -71,8 +71,8 @@ export function hairParts(style: HairStyle, fr: Fringe, p: Palette, accent: stri
           `<path d="M116 50 C98 60 92 110 98 142 C100 150 112 152 120 148 L200 148 C208 152 220 150 222 142 C228 110 222 60 204 50 C186 34 134 34 116 50Z" fill="${h}"/>`,
         front:
           front0 +
-          `<path d="M121 92 C116 112 116 130 122 146 L134 140 C130 124 130 108 134 94Z" fill="${h}"/>` +
-          `<path d="M199 92 C204 112 204 130 198 146 L186 140 C190 124 190 108 186 94Z" fill="${h}"/>`,
+          `<path d="M121 82 C116 112 116 130 122 146 L134 140 C130 124 130 108 134 94Z" fill="${h}"/>` +
+          `<path d="M199 82 C204 112 204 130 198 146 L186 140 C190 124 190 108 186 94Z" fill="${h}"/>`,
       };
     case "curlbob":
       return {
@@ -82,8 +82,8 @@ export function hairParts(style: HairStyle, fr: Fringe, p: Palette, accent: stri
           `<path d="M98 150 Q104 144 108 152 M216 152 Q222 144 226 150" stroke="${s}" stroke-width="2" fill="none" opacity="0.5"/>`,
         front:
           front0 +
-          `<path d="M121 92 C112 112 112 134 120 150 L134 142 C128 126 130 108 134 94Z" fill="${h}"/>` +
-          `<path d="M199 92 C208 112 208 134 200 150 L186 142 C192 126 190 108 186 94Z" fill="${h}"/>`,
+          `<path d="M121 82 C112 112 112 134 120 150 L134 142 C128 126 130 108 134 94Z" fill="${h}"/>` +
+          `<path d="M199 82 C208 112 208 134 200 150 L186 142 C192 126 190 108 186 94Z" fill="${h}"/>`,
       };
     case "twin": {
       const tail = (dir: 1 | -1) => {
@@ -105,8 +105,8 @@ export function hairParts(style: HairStyle, fr: Fringe, p: Palette, accent: stri
         front:
           front0 +
           `<circle cx="192" cy="58" r="6" fill="${accent}"/>` +
-          `<path d="M121 92 C116 112 118 126 124 138 L134 132 C130 118 130 106 134 94Z" fill="${h}"/>` +
-          `<path d="M199 92 C204 112 202 126 196 138 L186 132 C190 118 190 106 186 94Z" fill="${h}"/>`,
+          `<path d="M121 82 C116 112 118 126 124 138 L134 132 C130 118 130 106 134 94Z" fill="${h}"/>` +
+          `<path d="M199 82 C204 112 202 126 196 138 L186 132 C190 118 190 106 186 94Z" fill="${h}"/>`,
       };
     case "bun":
       return {
@@ -117,8 +117,8 @@ export function hairParts(style: HairStyle, fr: Fringe, p: Palette, accent: stri
         front:
           front0 +
           `<rect x="141" y="42" width="38" height="6" rx="3" fill="${accent}"/>` +
-          `<path d="M121 92 C117 108 118 120 124 130 L133 124 C130 112 130 102 134 94Z" fill="${h}"/>` +
-          `<path d="M199 92 C203 108 202 120 196 130 L187 124 C190 112 190 102 186 94Z" fill="${h}"/>`,
+          `<path d="M121 82 C117 108 118 120 124 130 L133 124 C130 112 130 102 134 94Z" fill="${h}"/>` +
+          `<path d="M199 82 C203 108 202 120 196 130 L187 124 C190 112 190 102 186 94Z" fill="${h}"/>`,
       };
     case "sidetail": {
       let braid = "";
@@ -133,7 +133,7 @@ export function hairParts(style: HairStyle, fr: Fringe, p: Palette, accent: stri
           `<path d="M114 50 C96 62 90 112 98 152 C102 164 116 166 122 158 L198 158 C206 166 220 164 224 152 C230 112 224 62 206 50 C188 34 132 34 114 50Z" fill="${h}"/>`,
         front:
           front0 +
-          `<path d="M121 92 C116 112 116 130 122 146 L134 140 C130 124 130 108 134 94Z" fill="${h}"/>` +
+          `<path d="M121 82 C116 112 116 130 122 146 L134 140 C130 124 130 108 134 94Z" fill="${h}"/>` +
           braid +
           `<circle cx="209" cy="224" r="6" fill="${accent}"/>`,
       };

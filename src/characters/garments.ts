@@ -86,10 +86,12 @@ function sleeves(c: Ctx, kind: Sleeve, fill: string, cuff?: string, grow = 1.8):
   const end = kind === "short" ? 0.6 : 1;
   const shoulder = `<circle cx="0" cy="0" r="${f((u0 + grow) / 2)}" fill="${fill}"/>`;
   const upper = shoulder + `<path d="${limbBand(g.ua, u0, u1, 0, end, grow)}" fill="${fill}"/>`;
+  // 前臂顶端的圆头：盖住皮肤做的肘部圆，否则袖子在肘部会露出一块皮肤
+  const elbow = `<path d="M${f(-(f0 + grow * 0.8) / 2)},0 A${f((f0 + grow * 0.8) / 2)},${f((f0 + grow * 0.8) / 2)} 0 0 1 ${f((f0 + grow * 0.8) / 2)},0Z" fill="${fill}"/>`;
   let fore = "";
-  if (kind === "three") fore = `<path d="${limbBand(g.fa, f0, f1, 0, 0.42, grow * 0.8)}" fill="${fill}"/>`;
+  if (kind === "three") fore = elbow + `<path d="${limbBand(g.fa, f0, f1, 0, 0.42, grow * 0.8)}" fill="${fill}"/>`;
   if (kind === "long") {
-    fore = `<path d="${limbBand(g.fa, f0, f1, 0, 1, grow * 0.8)}" fill="${fill}"/>`;
+    fore = elbow + `<path d="${limbBand(g.fa, f0, f1, 0, 1, grow * 0.8)}" fill="${fill}"/>`;
     if (cuff) fore += `<path d="${limbBand(g.fa, f0, f1, 0.86, 1, grow * 0.8 + 0.6)}" fill="${cuff}"/>`;
   }
   const upperCuff =
@@ -347,6 +349,8 @@ function bottom(c: Ctx, b: BottomSpec): Parts {
     const top = sw[0] + (wide ? 9 : 4);
     const bot = sw[1] + (wide ? 17 : 5);
     shinPart =
+      // 顶端圆头盖住皮肤做的膝盖圆，翘腿时不会在裤腿上方露出一块皮肤
+      `<path d="M${f(-top / 2)},0 A${f(top / 2)},${f(top / 2)} 0 0 1 ${f(top / 2)},0Z" fill="${fill}"/>` +
       `<path d="M${f(-top / 2)},0 L${f(-bot / 2)},${f(g.shin * 0.97)} L${f(bot / 2)},${f(g.shin * 0.97)} L${f(top / 2)},0Z" fill="${fill}"/>` +
       `<path d="M${f(-bot / 2)},${f(g.shin * 0.9)} L${f(-bot / 2)},${f(g.shin * 0.97)} L${f(bot / 2)},${f(g.shin * 0.97)} L${f(bot / 2)},${f(g.shin * 0.9)}Z" fill="${dark}" opacity="0.35"/>`;
   }

@@ -6,6 +6,7 @@
  *   - 手臂用两段骨骼 IK，手落在真正按下的键上；走路、跳舞时改用 FK；
  *   - 坐 / 站、走路、对峙、打碟各是一组目标姿势，随状态切换。
  */
+import { shade } from "./color";
 import { keyCenters, type KeyboardOptions } from "./keyboard";
 import { skirtSeatRatio } from "./garments";
 import { CX, DECK_L, DECK_R, MOUSE_POS, geoFor, shoulderJoint, type Geo } from "./scene";
@@ -176,10 +177,8 @@ export class Rig {
 
   setKeyboard(kb: KeyboardOptions): void {
     this.centers = keyCenters(kb);
-    const f1 = this.centers.get("KeyF") ?? [130, 248];
-    const j1 = this.centers.get("KeyJ") ?? [190, 248];
-    this.hands.l.target = [f1[0], f1[1]];
-    this.hands.r.target = [j1[0], j1[1]];
+    this.hands.l.target = this.home("l");
+    this.hands.r.target = this.home("r");
   }
 
   // ---------------------------------------------------------------- 外部事件
@@ -200,7 +199,8 @@ export class Rig {
     h.pressing = true;
     h.key = key;
     h.until = this.time + 0.55;
-    if (side === "r") this.mouseUntil = 0;
+    // 握鼠标的是画面左侧的手（角色的右手）
+    if (side === "l") this.mouseUntil = 0;
     this.touch();
   }
 
@@ -252,9 +252,13 @@ export class Rig {
 
   // ---------------------------------------------------------------- 主循环
 
+  /** 手的起始位置：食指放在 F / J 上。键盘转了 180°，画面左边的手对应 J */
   private home(side: Side): Vec {
-    const k = this.centers.get(side === "l" ? "KeyF" : "KeyJ");
-    return k ? [k[0], k[1]] : [side === "l" ? 130 : 190, 248];
+    const a = this.centers.get("KeyF") ?? [190, 248];
+    const b = this.centers.get("KeyJ") ?? [130, 248];
+    const [leftKey, rightKey] = a[0] < b[0] ? [a, b] : [b, a];
+    const k = side === "l" ? leftKey : rightKey;
+    return [k[0], k[1]];
   }
 
   private active(): boolean {
@@ -421,7 +425,7 @@ export class Rig {
       const h = this.hands[side];
       let target: Vec;
       let press = false;
-      if (side === "r" && mouseMode) {
+      if (side === "l" && mouseMode) {
         target = [MOUSE_POS.x + Math.sin(t * 17) * 3, MOUSE_POS.y + Math.cos(t * 13) * 3];
       } else if (h.pressing || t < h.until) {
         target = h.target;
@@ -433,8 +437,8 @@ export class Rig {
       this.armIK(side, target[0], target[1] + (press ? 1.6 : -2.5));
     }
     if (mouseMode) {
-      T.lean = 2.5;
-      T.rootX = 5;
+      T.lean = -2.5;
+      T.rootX = -5;
       T.mx = Math.sin(t * 17) * 3;
       T.my = Math.cos(t * 13) * 3;
     } else if (this.time < this.activeUntil) {
@@ -633,7 +637,11 @@ export class Rig {
     root.querySelectorAll<SVGElement>(".mouth").forEach((m) => {
       const v = MOUTHS[this.mouthKind] ?? MOUTHS.smile;
       m.setAttribute("d", v.d);
-      m.setAttribute("fill", v.fill);
+      // 有唇色的角色，张嘴时嘴里用深一号的唇色，噘嘴时用唇色本身
+      const lip = this.def.palette.lip;
+      let fill = v.fill;
+      if (lip && fill !== "none") fill = this.mouthKind === "open" ? shade(lip, -0.3) : lip;
+      m.setAttribute("fill", fill);
     });
   }
 }

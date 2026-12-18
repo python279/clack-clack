@@ -179,12 +179,15 @@ function layoutKeys(opts: KeyboardOptions): { keys: KeyRect[]; kw: number; kh: n
     let u = 0;
     for (const [name, w, legend, h = 1] of row) {
       if (name) {
+        const w2 = w * kw - pad * 2;
+        const h2 = h * kh - pad * 2;
+        // 键盘是给坐在桌子对面的角色用的：整体转 180°，空格键靠近角色，字母 Q 行在她的左手边
         keys.push({
           name,
-          x: AREA.x + u * kw + pad,
-          y: AREA.y + r * kh + pad,
-          w: w * kw - pad * 2,
-          h: h * kh - pad * 2,
+          x: 2 * AREA.x + AREA.w - (AREA.x + u * kw + pad) - w2,
+          y: 2 * AREA.y + AREA.h - (AREA.y + r * kh + pad) - h2,
+          w: w2,
+          h: h2,
           legend,
         });
       }
@@ -201,7 +204,10 @@ export function renderKeyboard(opts: KeyboardOptions, capFill: string, legendFil
       let text = "";
       if (opts.legends && legend) {
         const size = Math.min(kw, kh) * 0.62 * Math.min(1, 1.6 / [...legend].length);
-        text = `<text x="${(x + w / 2).toFixed(2)}" y="${(y + h / 2).toFixed(2)}" font-size="${size.toFixed(2)}" fill="${legendFill}" text-anchor="middle" dominant-baseline="central">${escapeXml(legend)}</text>`;
+        // 键盘转了 180°，刻字也跟着转，朝向坐在对面的角色
+        const cx = (x + w / 2).toFixed(2);
+        const cy = (y + h / 2).toFixed(2);
+        text = `<text x="${cx}" y="${cy}" transform="rotate(180 ${cx} ${cy})" font-size="${size.toFixed(2)}" fill="${legendFill}" text-anchor="middle" dominant-baseline="central">${escapeXml(legend)}</text>`;
       }
       return `<g class="key" data-k="${name}"><rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${(pad * 1.3).toFixed(2)}" fill="${capFill}"/>${text}</g>`;
     })

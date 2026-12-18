@@ -12,7 +12,8 @@ export const GROUND = 442;
 export const DESK = { x: 36, y: 222, w: 248, h: 52 };
 /** 键盘区域（在桌面内） */
 export const KB_AREA = { x: 66, y: 226, w: 188, h: 44 };
-export const MOUSE_POS = { x: 274, y: 250 };
+/** 鼠标在角色的右手边，也就是画面左侧（角色面朝观众） */
+export const MOUSE_POS = { x: 46, y: 250 };
 /** 打碟台两个唱盘的圆心 */
 export const DECK_L = { x: 104, y: 248 };
 export const DECK_R = { x: 216, y: 248 };

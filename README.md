@@ -77,7 +77,7 @@ npm run tauri build    # 打包
 | --- | --- |
 | `src/` | 桌宠窗口前端（角色渲染、换班动画、音效） |
 | `src/characters/` | 角色数据（`catalog.ts`）、造型生成（`figure.ts`、`garments.ts`、`hair.ts`）、骨骼动画（`rig.ts`） |
-| `gallery.html`、`dev-main.html`、`dev-onboarding.html` | 仅开发用：角色画廊（`/gallery.html?pose=sit\|type\|stand\|walk\|confront\|dj&only=xuejie&scale=1`）、用模拟后端在浏览器里跑桌宠页和引导页，不会打进安装包 |
+| `gallery.html`、`dev-main.html`、`dev-onboarding.html` | 仅开发用：角色画廊（`/gallery.html?pose=sit\|type\|stand\|walk\|confront\|dj&only=xuejie&scale=1`）、用模拟后端在浏览器里跑桌宠页和引导页，不会打进安装包；`icon.html` 用来生成应用图标（见 `src/dev/icon.ts` 顶部说明） |
 | `src/settings/`、`settings.html` | 设置窗口 |
 | `src-tauri/src/lib.rs` | 窗口、托盘与菜单、键鼠监听、更新命令 |
 | `src-tauri/src/settings.rs` | 设置的定义、校验与持久化 |
