@@ -1,6 +1,6 @@
 [package]
 name = "belle-clack"
-version = "0.1.2"
+version = "0.1.3"
 description = "键鼠同步桌宠"
 authors = ["lhq"]
 edition = "2024"
