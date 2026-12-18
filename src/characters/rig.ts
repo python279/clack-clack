@@ -576,7 +576,7 @@ export class Rig {
     // 裙子：坐下时被大腿压短、向两侧铺开
     const sy = lerp(1, this.skirtRatio, c.seat);
     const sx = lerp(1, 1.1, c.seat) + c.skirt;
-    this.set("skirt", `translate(0 ${f(g.pelvisY)}) scale(${f(sx)} ${f(sy)}) translate(0 ${f(-g.pelvisY)})`);
+    this.set("skirt", `translate(${CX} ${f(g.pelvisY)}) scale(${f(sx)} ${f(sy)}) translate(${-CX} ${f(-g.pelvisY)})`);
 
     // 腿
     for (const side of ["l", "r"] as const) {

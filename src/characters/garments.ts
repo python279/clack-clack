@@ -337,6 +337,7 @@ function bottom(c: Ctx, b: BottomSpec): Parts {
   const grow = wide ? 6 : b.kind === "shorts" ? 3 : 3.2;
   const thighEnd = b.kind === "shorts" ? 0.58 : 1;
   const thighPart =
+    `<path d="M${f(-(tw[0] + grow) / 2)},0 A${f((tw[0] + grow) / 2)},${f((tw[0] + grow) / 2)} 0 0 1 ${f((tw[0] + grow) / 2)},0Z" fill="${fill}"/>` +
     `<path d="${limbBand(g.thigh, tw[0], tw[1], 0, thighEnd, grow)}" fill="${fill}"/>` +
     (b.kind === "cargo"
       ? `<rect x="${f(-tw[0] / 2 - 2)}" y="${f(g.thigh * 0.32)}" width="${f(tw[0] * 0.5)}" height="${f(g.thigh * 0.3)}" rx="2" fill="${dark}" opacity="0.4"/>`
@@ -368,13 +369,18 @@ function legwear(c: Ctx, w: LegwearSpec): Parts {
     const r = (sw[0] + grow) / 2;
     return `<path d="M${f(-r)},0 A${f(r)},${f(r)} 0 0 1 ${f(r)},0Z" fill="${col}" opacity="${opacity}"/>`;
   };
+  /** 大腿顶端（髋关节）的圆头：盖住皮肤做的圆，腿向外摆时不会在裙子旁边露出一块皮肤 */
+  const hip = (col: string, grow: number, opacity = 1) => {
+    const r = (tw[0] + grow) / 2;
+    return `<path d="M${f(-r)},0 A${f(r)},${f(r)} 0 0 1 ${f(r)},0Z" fill="${col}" opacity="${opacity}"/>`;
+  };
   switch (w.kind) {
     case "bare":
       return {};
     case "sheer": {
       const col = w.color ?? "#b98a64";
       return {
-        thigh: `<path d="${limbBand(g.thigh, tw[0], tw[1], 0, 1, 0.6)}" fill="${col}" opacity="0.4"/>`,
+        thigh: `<path d="${limbBand(g.thigh, tw[0], tw[1], 0, 1, 0.6)}" fill="${col}" opacity="0.4"/>` + hip(col, 0.6, 0.4),
         shin: `<path d="${limbBand(g.shin, sw[0], sw[1], 0, 1, 0.6)}" fill="${col}" opacity="0.4"/>` + cap(col, 0.6, 0.4),
       };
     }
@@ -385,6 +391,7 @@ function legwear(c: Ctx, w: LegwearSpec): Parts {
       return {
         thigh:
           `<path d="${limbBand(g.thigh, tw[0], tw[1], 0, 1, 0.7)}" fill="${col}" opacity="0.97"/>` +
+          hip(col, 0.7, 0.97) +
           shine(g.thigh, tw[0], tw[1]),
         shin:
           `<path d="${limbBand(g.shin, sw[0], sw[1], 0, 1, 0.7)}" fill="${col}" opacity="0.97"/>` +
@@ -396,7 +403,7 @@ function legwear(c: Ctx, w: LegwearSpec): Parts {
     case "tights": {
       const col = w.color ?? "#2b2530";
       return {
-        thigh: `<path d="${limbBand(g.thigh, tw[0], tw[1], 0, 1, 0.8)}" fill="${col}"/>`,
+        thigh: `<path d="${limbBand(g.thigh, tw[0], tw[1], 0, 1, 0.8)}" fill="${col}"/>` + hip(col, 0.8),
         shin: `<path d="${limbBand(g.shin, sw[0], sw[1], 0, 1, 0.8)}" fill="${col}"/>` + cap(col, 0.8),
         foot: `<ellipse cx="0" cy="5" rx="7.5" ry="8" fill="${col}"/>`,
       };
