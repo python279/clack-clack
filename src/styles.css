@@ -15,8 +15,15 @@ body {
   left: 0;
   top: 0;
   width: 320px;
-  height: 260px;
+  height: 470px;
   transform-origin: 0 0;
+}
+
+#root.half {
+  height: 275px;
+}
+#root.half #keylabels {
+  top: 150px;
 }
 
 #stage {
@@ -25,12 +32,11 @@ body {
 }
 
 /* 减少动态效果：关闭待机晃动、对峙晃动和气泡跳动 */
-body.reduce-motion .figure svg,
 body.reduce-motion #burst {
   animation: none !important;
 }
 
-/* 每个角色占满窗口，换班时通过 WAAPI 水平移动 */
+/* 每个角色占满窗口，换班时通过 WAAPI 水平移动；姿势由 rig.ts 逐帧驱动 */
 .figure {
   position: absolute;
   inset: 0;
@@ -42,72 +48,27 @@ body.reduce-motion #burst {
   pointer-events: none; /* 拖拽由 .figure 上的 data-tauri-drag-region 处理 */
 }
 
-/* ---- 坐席：键盘只在坐下后出现 ---- */
-.desk {
+/* ---- 桌凳：坐下后淡入，站起来淡出；打碟时只留桌面 ---- */
+.stool,
+.desk,
+.mouse {
   opacity: 0;
   transition: opacity 0.4s ease;
 }
-.figure.seated .desk {
+.figure.sat .stool,
+.figure.sat .desk,
+.figure.party .desk {
   opacity: 1;
 }
-.hand-l,
-.hand-r,
-.mouse {
-  transition:
-    transform 70ms ease-out,
-    opacity 0.3s ease;
-}
-.figure:not(.seated) .hand-l,
-.figure:not(.seated) .hand-r,
-.figure:not(.seated) .mouse {
-  opacity: 0;
-}
-
-/* 手：按下时下压，鼠标模式时移动到鼠标上 */
-.hand-l.down,
-.hand-r.down {
-  transform: translateY(7px);
-}
-.hand-r.on-mouse {
-  transform: translate(72px, 14px);
-}
-.hand-r.on-mouse.wiggle {
-  transform: translate(76px, 6px);
-}
-.mouse.moving {
-  transform: translate(4px, -6px);
-}
-
-/* ---- 换班动画中的身体状态 ---- */
-@keyframes bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
-}
-@keyframes lean {
-  from {
-    transform: translateX(-3px);
-  }
-  to {
-    transform: translateX(3px);
-  }
-}
-.figure.walking svg {
-  animation: bob 0.45s ease-in-out infinite;
-}
-.figure.facing svg {
-  animation: lean 0.5s ease-in-out infinite alternate;
+.figure.sat:not(.party) .mouse {
+  opacity: 1;
 }
 
 /* 对峙时的"!!"气泡 */
 #burst {
   position: absolute;
   left: 150px;
-  top: 30px;
+  top: 40px;
   font-size: 28px;
   font-weight: 800;
   color: #ff5a7a;
@@ -188,16 +149,12 @@ body.reduce-motion #burst {
 .phones {
   display: none;
 }
-#root.party .kb {
+.figure.party .kb {
   display: none;
 }
-#root.party .dj,
-#root.party .phones {
+.figure.party .dj,
+.figure.party .phones {
   display: inline;
-}
-#root.party .mouse,
-#root.party .hand-r.on-mouse {
-  opacity: 0;
 }
 @keyframes spin {
   to {
@@ -206,32 +163,6 @@ body.reduce-motion #burst {
 }
 #root.party.playing .platter {
   animation: spin 1.6s linear infinite;
-}
-#root.party .hand-l,
-#root.party .hand-r {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-#root.party .hand-l.up {
-  transform: translate(-6px, -18px) rotate(-8deg);
-}
-#root.party .hand-r.up {
-  transform: translate(6px, -18px) rotate(8deg);
-}
-@keyframes nod {
-  0% {
-    transform: translateY(0);
-  }
-  35% {
-    transform: translateY(5px);
-  }
-  100% {
-    transform: translateY(0);
-  }
-}
-#root.party.beat .head,
-#root.party.beat .body {
-  animation: nod 0.3s ease-out;
 }
 #root.party.beat .dj-led {
   fill: #fff;
@@ -265,7 +196,7 @@ body.reduce-motion #burst {
   position: absolute;
   top: -40px;
   width: 140px;
-  height: 200px;
+  height: 300px;
   border-radius: 50%;
   filter: blur(18px);
   opacity: 0.45;
@@ -283,9 +214,7 @@ body.reduce-motion #burst {
   left: 200px;
   background: var(--c3);
 }
-body.reduce-motion #root .platter,
-body.reduce-motion #root .head,
-body.reduce-motion #root .body {
+body.reduce-motion #root .platter {
   animation: none !important;
 }
 
@@ -294,7 +223,7 @@ body.reduce-motion #root .body {
   position: absolute;
   left: 0;
   right: 0;
-  top: 150px;
+  top: 230px;
   height: 0;
   pointer-events: none;
 }

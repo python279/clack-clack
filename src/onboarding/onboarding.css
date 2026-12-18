@@ -76,14 +76,18 @@ p {
 
 /* ---- 插图 ---- */
 .art {
-  height: 170px;
+  height: 200px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+#art-welcome .figure {
+  width: 224px;
+  height: 200px;
+}
 #art-welcome svg {
-  width: 240px;
-  height: 195px;
+  width: 100%;
+  height: 100%;
 }
 .dj,
 .phones {

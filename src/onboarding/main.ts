@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { byId as characterById } from "../characters/catalog";
-import { renderFigure } from "../characters/render";
+import { mountFigure } from "../characters/mount";
 import { setLang, t, translateDom } from "../i18n";
 import type { SettingsPayload } from "../types";
 
@@ -77,12 +77,15 @@ function sync(p: SettingsPayload) {
 async function start() {
   await listen<SettingsPayload>("settings-changed", (e) => sync(e.payload));
   const p = await invoke<SettingsPayload>("get_settings");
-  $("art-welcome").innerHTML = renderFigure(characterById(p.character), {
+  const art = $("art-welcome");
+  const m = mountFigure(art, characterById(p.character), {
     layout: p.kb_layout,
     numpad: p.numpad,
     legends: p.keycap_legends,
     mac: p.platform === "macos",
   });
+  // 引导页只展示上半身和键盘
+  m.el.querySelector("svg")?.setAttribute("viewBox", "20 20 280 258");
   sync(p);
   show(0);
   // 在系统设置里授权后应用收不到通知，定期刷新状态

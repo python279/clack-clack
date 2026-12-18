@@ -6,8 +6,9 @@
 
 ## 功能
 
-- **键鼠同步**：全局监听键盘和鼠标，角色左右手交替敲键、握鼠标，按键名会在上方浮出。
-- **换班**：从右键菜单或设置里切换角色，新角色从左侧走入，两人对峙后旧角色离开，新角色坐下。
+- **全身角色**：13 位原创女性角色，从头到脚的程序化 SVG 骨骼，坐在高脚凳上，衣服、发型、配饰和坐姿都由人设数据生成；设置里可切换全身 / 半身取景。
+- **键鼠同步**：全局监听键盘和鼠标，手臂用 IK 落在真正按下的键上，握鼠标时右手跟着动，按键名会在上方浮出。
+- **换班**：从右键菜单或设置里切换角色，旧角色从凳子上站起来，新角色从左侧走入，两人叉腰对峙后旧角色离开，新角色走到键盘前坐下。
 - **角色改名**：设置页、右键菜单和托盘菜单同步显示新名字。
 - **音效**：12 种键盘音色、3 种鼠标音色，程序实时合成，可分别调节音量；换班时两个角色会合成拟声吵一架。
 - **键盘**：60% / 75% / 87% 布局，可选数字小键盘和键帽刻字，按下的键同步高亮。
@@ -75,12 +76,15 @@ npm run tauri build    # 打包
 | 路径 | 说明 |
 | --- | --- |
 | `src/` | 桌宠窗口前端（角色渲染、换班动画、音效） |
-| `src/characters/` | 角色定义（`catalog.ts`）和渲染器（`render.ts`） |
+| `src/characters/` | 角色数据（`catalog.ts`）、造型生成（`figure.ts`、`garments.ts`、`hair.ts`）、骨骼动画（`rig.ts`） |
+| `gallery.html`、`dev-main.html`、`dev-onboarding.html` | 仅开发用：角色画廊（`/gallery.html?pose=sit\|type\|stand\|walk\|confront\|dj&only=xuejie&scale=1`）、用模拟后端在浏览器里跑桌宠页和引导页，不会打进安装包 |
 | `src/settings/`、`settings.html` | 设置窗口 |
 | `src-tauri/src/lib.rs` | 窗口、托盘与菜单、键鼠监听、更新命令 |
 | `src-tauri/src/settings.rs` | 设置的定义、校验与持久化 |
 
-新增角色时，需要同时修改 `src/characters/catalog.ts` 和 `src-tauri/src/settings.rs` 里的 `CATALOG`，两边的 id 必须一致。
+新增角色时，需要同时修改 `src/characters/catalog.ts` 和 `src-tauri/src/settings.rs` 里的 `CATALOG`（id、中文默认名、英文默认名），两边的 id 必须一致。角色只是一份数据：体型（girl / youth / mature）、发型、刘海、眼镜、配色、上衣 / 外套 / 下装 / 袜 / 鞋、配饰和坐姿，改完用画廊页看效果。
+
+全身造型是纯程序生成的 SVG 骨骼：各部件的绘制函数集中在 `garments.ts` 和 `hair.ts`，以后想换成手绘或位图，只需替换对应部件。
 
 ## 发版
 

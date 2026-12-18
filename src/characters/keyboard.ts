@@ -149,10 +149,19 @@ const NUMPAD: Row[] = [
 
 const rowWidth = (row: Row) => row.reduce((sum, k) => sum + k[1], 0);
 
-/** 键帽区域（与 render.ts 中的键盘底座对齐） */
-const AREA = { x: 66, y: 190, w: 188, h: 44 };
+import { KB_AREA as AREA } from "./scene";
 
-export function renderKeyboard(opts: KeyboardOptions, capFill: string, legendFill: string): string {
+interface KeyRect {
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  legend?: string;
+}
+
+/** 按设置算出每个键的位置，绘制和手臂定位共用 */
+function layoutKeys(opts: KeyboardOptions): { keys: KeyRect[]; kw: number; kh: number; pad: number } {
   const { fRow, rows } = layoutRows(opts.layout, opts.mac);
   const mainWidth = Math.max(...rows.map(rowWidth), fRow ? rowWidth(fRow) : 0);
   const allRows: Row[] = rows.map((r) => [...r]);
@@ -165,29 +174,45 @@ export function renderKeyboard(opts: KeyboardOptions, capFill: string, legendFil
   const kw = AREA.w / totalU;
   const kh = AREA.h / grid.length;
   const pad = Math.min(kw, kh) * 0.09;
-
-  const out: string[] = [];
+  const keys: KeyRect[] = [];
   grid.forEach((row, r) => {
     let u = 0;
     for (const [name, w, legend, h = 1] of row) {
       if (name) {
-        const x = AREA.x + u * kw + pad;
-        const y = AREA.y + r * kh + pad;
-        const width = w * kw - pad * 2;
-        const height = h * kh - pad * 2;
-        let text = "";
-        if (opts.legends && legend) {
-          const size = Math.min(kw, kh) * 0.62 * Math.min(1, 1.6 / [...legend].length);
-          text = `<text x="${x + width / 2}" y="${y + height / 2}" font-size="${size.toFixed(2)}" fill="${legendFill}" text-anchor="middle" dominant-baseline="central">${escapeXml(legend)}</text>`;
-        }
-        out.push(
-          `<g class="key" data-k="${name}"><rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${width.toFixed(2)}" height="${height.toFixed(2)}" rx="${(pad * 1.3).toFixed(2)}" fill="${capFill}"/>${text}</g>`,
-        );
+        keys.push({
+          name,
+          x: AREA.x + u * kw + pad,
+          y: AREA.y + r * kh + pad,
+          w: w * kw - pad * 2,
+          h: h * kh - pad * 2,
+          legend,
+        });
       }
       u += w;
     }
   });
-  return out.join("");
+  return { keys, kw, kh, pad };
+}
+
+export function renderKeyboard(opts: KeyboardOptions, capFill: string, legendFill: string): string {
+  const { keys, kw, kh, pad } = layoutKeys(opts);
+  return keys
+    .map(({ name, x, y, w, h, legend }) => {
+      let text = "";
+      if (opts.legends && legend) {
+        const size = Math.min(kw, kh) * 0.62 * Math.min(1, 1.6 / [...legend].length);
+        text = `<text x="${(x + w / 2).toFixed(2)}" y="${(y + h / 2).toFixed(2)}" font-size="${size.toFixed(2)}" fill="${legendFill}" text-anchor="middle" dominant-baseline="central">${escapeXml(legend)}</text>`;
+      }
+      return `<g class="key" data-k="${name}"><rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${(pad * 1.3).toFixed(2)}" fill="${capFill}"/>${text}</g>`;
+    })
+    .join("");
+}
+
+/** 每个键的中心点，用于让手落到真正按下的键上 */
+export function keyCenters(opts: KeyboardOptions): Map<string, [number, number]> {
+  const m = new Map<string, [number, number]>();
+  for (const k of layoutKeys(opts).keys) m.set(k.name, [k.x + k.w / 2, k.y + k.h / 2]);
+  return m;
 }
 
 function escapeXml(s: string): string {

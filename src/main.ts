@@ -2,7 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { byId, catalog } from "./characters/catalog";
 import { keyElements, type KeyboardOptions } from "./characters/keyboard";
-import { renderFigure, renderKeys } from "./characters/render";
+import { renderKeys } from "./characters/figure";
+import { mountFigure, type Mounted } from "./characters/mount";
 import type { CharacterDef } from "./characters/types";
 import { runHandover } from "./handover";
 import { setLang, t } from "./i18n";
@@ -17,7 +18,7 @@ const lights = document.getElementById("lights")!;
 const renameBox = document.getElementById("rename") as HTMLInputElement;
 
 /** 当前坐在键盘前的角色 */
-let current: { def: CharacterDef; el: HTMLElement } | null = null;
+let current: Mounted | null = null;
 let settings: SettingsPayload | null = null;
 let names = new Map<string, string>();
 let system: SystemState = { fullscreen: false, video: false };
@@ -37,6 +38,9 @@ function applyLook(p: SettingsPayload) {
     ? `translate(${PET_W * k}px, 0) scale(${-k}, ${k})`
     : `scale(${k})`;
   document.body.classList.toggle("reduce-motion", p.reduce_motion);
+  halfView = p.view === "half";
+  root.classList.toggle("half", halfView);
+  figures().forEach(setView);
   document.body.style.background =
     p.live_bg === "none" ? "" : p.live_bg === "custom" ? p.live_bg_color : LIVE_BG[p.live_bg];
   configureSound({
@@ -72,38 +76,40 @@ function applyKeyboard(p: SettingsPayload) {
   const sig = JSON.stringify(kb);
   if (sig === kbSignature) return;
   kbSignature = sig;
-  stage.querySelectorAll<HTMLElement>(".figure").forEach((el) => {
-    const def = byId(el.dataset.id!);
-    el.querySelector(".kb")!.innerHTML = renderKeys(def, kb);
-  });
+  for (const m of figures()) {
+    m.el.querySelector(".kb")!.innerHTML = renderKeys(m.def, kb);
+    m.rig.setKeyboard(kb);
+  }
 }
 
 // ---------- 角色挂载 ----------
 
-function createFigure(def: CharacterDef): HTMLElement {
-  const el = document.createElement("div");
-  el.className = "figure";
-  el.dataset.id = def.id;
-  // 拖拽区域挂在角色上，右键由 document 的 contextmenu 统一处理
-  el.setAttribute("data-tauri-drag-region", "");
-  el.innerHTML = renderFigure(def, keyboardOptions(settings));
-  stage.appendChild(el);
-  return el;
+/** 舞台上所有的角色（换班期间有两个） */
+const mounted = new Set<Mounted>();
+function figures(): Mounted[] {
+  return [...mounted];
 }
 
-function part(sel: string): HTMLElement {
-  return current!.el.querySelector(sel) as HTMLElement;
+let halfView = false;
+/** 半身取景：只显示头到桌面，窗口也相应变矮 */
+function setView(m: Mounted) {
+  m.el.querySelector("svg")?.setAttribute("viewBox", halfView ? "0 0 320 275" : "0 0 320 470");
+}
+
+function createFigure(def: CharacterDef, seated: boolean): Mounted {
+  const m = mountFigure(stage, def, keyboardOptions(settings), seated);
+  m.rig.setParty(partyMode);
+  setView(m);
+  mounted.add(m);
+  return m;
 }
 
 function resetInputState() {
   held.clear();
-  clearTimeout(mouseTimer);
   clearTimeout(keyWatchdog);
-  wiggle = false;
   if (!current) return;
   current.el.querySelectorAll(".key.pressed").forEach((k) => k.classList.remove("pressed"));
-  part(".hand-l").classList.remove("down", "up");
-  part(".hand-r").classList.remove("down", "up", "on-mouse", "wiggle");
+  current.rig.reset();
 }
 
 let nameplateTimer: number | undefined;
@@ -124,9 +130,7 @@ async function apply(p: SettingsPayload) {
   const target = byId(p.character);
 
   if (!current) {
-    const el = createFigure(target);
-    current = { def: target, el };
-    el.classList.add("seated");
+    current = createFigure(target, true);
     showNameplate(nameOf(target.id));
     return;
   }
@@ -137,8 +141,8 @@ async function apply(p: SettingsPayload) {
 
   busy = true;
   resetInputState();
-  const out = current.el;
-  const into = createFigure(target);
+  const out = current;
+  const into = createFigure(target, !p.transition);
   showNameplate(nameOf(target.id));
   await runHandover(out, into, {
     instant: !p.transition,
@@ -148,7 +152,8 @@ async function apply(p: SettingsPayload) {
       window.setTimeout(() => stage.classList.remove("clashing"), 3000);
     },
   });
-  current = { def: target, el: into };
+  mounted.delete(out);
+  current = into;
   busy = false;
 }
 
@@ -177,9 +182,8 @@ function scheduleAutoSwitch(p: SettingsPayload) {
   }, p.auto_switch_minutes * 60_000);
 }
 
-// ---------- 键盘：左右手交替 ----------
+// ---------- 键盘：手按在真正的键上 ----------
 
-let useLeft = true;
 const held = new Set<string>();
 /** 漏掉 key_up（例如监听被系统临时停用）时，过一会儿自动松手 */
 let keyWatchdog: number | undefined;
@@ -223,22 +227,18 @@ function onKeyDown(key: string | null) {
   const id = key ?? "";
   // 系统自动重复会连续发 key_down，只对首次按下切换手。
   if (!held.has(id)) {
-    useLeft = !useLeft;
     playKey(key);
     if (key && settings?.key_bubble) floatLabel(prettyKey(key));
   }
   held.add(id);
   if (key) keyElements(current!.el, key).forEach((k) => k.classList.add("pressed"));
-  const hand = useLeft ? part(".hand-l") : part(".hand-r");
-  const other = useLeft ? part(".hand-r") : part(".hand-l");
-  hand.classList.add("down");
-  other.classList.remove("down");
-  part(".hand-r").classList.remove("on-mouse", "wiggle");
+  current!.rig.keyDown(key);
   clearTimeout(keyWatchdog);
   keyWatchdog = window.setTimeout(resetInputState, 3000);
 }
 
 function onKeyUp(key: string | null) {
+  current!.rig.keyUp(key);
   if (key) {
     held.delete(key);
     keyElements(current!.el, key).forEach((k) => k.classList.remove("pressed"));
@@ -249,42 +249,26 @@ function onKeyUp(key: string | null) {
   }
   if (held.size === 0) {
     clearTimeout(keyWatchdog);
-    part(".hand-l").classList.remove("down");
-    part(".hand-r").classList.remove("down");
   }
 }
 
 // ---------- 鼠标：右手握鼠标，一段时间无操作后回到键盘 ----------
 
-let mouseTimer: number | undefined;
-let wiggle = false;
-
 function onMouseActivity() {
-  const handR = part(".hand-r");
-  const mouse = part(".mouse");
-  handR.classList.remove("down");
-  handR.classList.add("on-mouse");
-  mouse.classList.add("moving");
-  wiggle = !wiggle;
-  handR.classList.toggle("wiggle", wiggle);
-  clearTimeout(mouseTimer);
-  mouseTimer = window.setTimeout(() => {
-    handR.classList.remove("on-mouse", "wiggle");
-    mouse.classList.remove("moving");
-  }, 600);
+  current!.rig.mouse();
 }
 
 // ---------- Party Time：跟着系统音乐打碟 ----------
 
 let partyMode = false;
 let quietTimer: number | undefined;
-let beatHand = false;
 
 function applyParty(p: SettingsPayload) {
   const on = p.stage_mode === "party";
   if (on !== partyMode) {
     partyMode = on;
     resetInputState();
+    for (const m of figures()) m.rig.setParty(on);
     root.classList.toggle("party", on);
     root.classList.remove("playing");
     if (on) showNameplate(t("Party Time！播放音乐就开始打碟"), 3500);
@@ -297,20 +281,17 @@ function onParty(e: PartyEvent) {
   root.classList.toggle("playing", e.playing);
   lights.style.setProperty("--level", e.level.toFixed(3));
   clearTimeout(quietTimer);
-  quietTimer = window.setTimeout(() => root.classList.remove("playing"), 1500);
-  if (!e.playing) {
-    part(".hand-l").classList.remove("up");
-    part(".hand-r").classList.remove("up");
-    return;
-  }
-  if (!e.beat) return;
-  beatHand = !beatHand;
+  quietTimer = window.setTimeout(() => {
+    root.classList.remove("playing");
+    current?.rig.setPlaying(false);
+  }, 1500);
+  current.rig.setPlaying(e.playing);
+  if (!e.playing || !e.beat) return;
+  current.rig.beat();
   root.classList.remove("beat");
   // 强制重排，让连续节拍都能重新触发动画
   void root.offsetWidth;
   root.classList.add("beat");
-  part(".hand-l").classList.toggle("up", beatHand);
-  part(".hand-r").classList.toggle("up", !beatHand);
   lights.dataset.hue = String((Number(lights.dataset.hue ?? 0) + 1) % 3);
 }
 

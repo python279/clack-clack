@@ -26,6 +26,8 @@ export interface Settings {
   language: string;
   /** work | party */
   stage_mode: string;
+  /** full 全身 | half 半身 */
+  view: string;
   /** 60 | 75 | 87 */
   kb_layout: string;
   numpad: boolean;

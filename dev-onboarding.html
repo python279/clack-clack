@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <script>
+      // 开发用：在浏览器里模拟 Tauri 后端，调用 window.emit(event, payload) 触发事件
+      const L = {};
+      const payload = {
+        character: "xuejie", names: {}, transition: true, auto_switch: false, auto_switch_minutes: 30,
+        clash_sound: false, pet_scale: 100, mirror: false, reduce_motion: false, show_pet: true,
+        always_on_top: true, all_desktops: true, click_through: false, paused: false, privacy: false,
+        key_bubble: true, key_sound: false, key_volume: 50, key_timbre: "blue", mouse_sound: false,
+        mouse_volume: 50, mouse_timbre: "crisp", language: "auto", stage_mode: "work", view: "full",
+        kb_layout: "60", numpad: false, keycap_legends: true, password_guard: true, fullscreen_hide: false,
+        video_mute: false, live_bg: "none", live_bg_color: "#00ff00", onboarded: true,
+        characters: [], lang: "zh-CN", platform: "macos", party_error: null,
+      };
+      window.__payload = payload;
+      window.__TAURI_INTERNALS__ = {
+        transformCallback(cb) { const id = Math.floor(Math.random() * 1e9); window["_" + id] = cb; return id; },
+        unregisterCallback() {},
+        convertFileSrc: (x) => x,
+        invoke: async (cmd, args) => {
+          if (cmd === "plugin:event|listen") { (L[args.event] ||= []).push(args.handler); return 1; }
+          if (cmd === "get_settings") return payload;
+          if (cmd === "get_system_state") return { fullscreen: false, video: false };
+          return null;
+        },
+      };
+      window.emit = (event, p) => (L[event] || []).forEach((h) => window["_" + h]({ event, id: 1, payload: p }));
+    </script>
+
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/onboarding/onboarding.css" />
+    <title>欢迎使用 Belle Clack</title>
+    <script type="module" src="/src/onboarding/main.ts" defer></script>
+  </head>
+  <body>
+    <div class="steps">
+      <!-- 1. 欢迎 -->
+      <section class="step active">
+        <div class="art" id="art-welcome"></div>
+        <h1>欢迎使用 Belle Clack</h1>
+        <p>一只陪你敲键盘的桌宠：你打字，她也打字；你点鼠标，她也点鼠标。</p>
+        <label class="lang">
+          <span>语言 / Language</span>
+          <select id="lang">
+            <option value="auto">跟随系统</option>
+            <option value="zh-CN" data-no-i18n>简体中文</option>
+            <option value="en" data-no-i18n>English</option>
+          </select>
+        </label>
+      </section>
+
+      <!-- 2. 输入监控 -->
+      <section class="step">
+        <div class="art">
+          <div class="mock-settings">
+            <div class="mock-title">隐私与安全性 › 输入监控</div>
+            <div class="mock-row">
+              <span class="mock-icon">⌨️</span>
+              <span>Belle Clack</span>
+              <span class="mock-switch on"></span>
+            </div>
+          </div>
+        </div>
+        <h1>允许监听键盘和鼠标</h1>
+        <div class="mac-only">
+          <p>macOS 需要你在「系统设置 → 隐私与安全性 → 输入监控」里打开 Belle Clack 的开关，桌宠才能跟着你敲键盘。</p>
+          <div class="actions">
+            <span class="status" id="im-status"></span>
+            <button class="btn" data-permission="input">打开系统设置</button>
+            <button class="btn" id="btn-relaunch" hidden>授权后重新启动应用</button>
+          </div>
+          <p class="note">只读取按下了哪个键，用来驱动动画；不记录输入内容，也不上传任何数据。</p>
+        </div>
+        <div class="windows-only">
+          <p>Windows 不需要额外授权，桌宠已经在跟随你的键盘和鼠标了。</p>
+        </div>
+      </section>
+
+      <!-- 3. 基本操作 -->
+      <section class="step">
+        <h1>和桌宠相处</h1>
+        <ul class="tips">
+          <li><b>🖱️</b><div><strong>拖动</strong>：按住桌宠可以把她放到屏幕任意位置，位置会自动记住</div></li>
+          <li><b>📋</b><div><strong>右键</strong>：打开菜单，可以换班、改名、暂停同步、打开设置</div></li>
+          <li><b>⭐</b><div><strong>菜单栏图标</strong>：桌宠被隐藏或穿透时，从这里找回她</div></li>
+          <li><b>🎧</b><div><strong>Party Time</strong>：播放音乐时，她会戴上耳机跟着节拍打碟</div></li>
+          <li><b>🎥</b><div><strong>直播背景</strong>：设置里可以开启绿幕，方便在 OBS 中抠图</div></li>
+        </ul>
+      </section>
+
+      <!-- 4. 可选权限 -->
+      <section class="step">
+        <h1>可选功能</h1>
+        <p>下面这些权限都不是必需的，以后也可以在「设置 → 隐私与权限」里打开。</p>
+        <ul class="tips mac-only">
+          <li>
+            <b>🔒</b>
+            <div><strong>辅助功能</strong>：识别网页和应用里的密码输入框，输入密码时不显示按键</div>
+            <span class="status" id="ax-status"></span>
+            <button class="btn" data-permission="accessibility">授权</button>
+          </li>
+          <li>
+            <b>🎵</b>
+            <div><strong>屏幕录制</strong>：仅 Party Time 使用，用来采集系统播放的声音，不会录制画面</div>
+            <span class="status" id="sc-status"></span>
+            <button class="btn" data-permission="screen">授权</button>
+          </li>
+        </ul>
+        <ul class="tips windows-only">
+          <li><b>🔒</b><div><strong>密码保护</strong>：已自动开启，在密码框中输入时不显示按键</div></li>
+          <li><b>🎵</b><div><strong>Party Time</strong>：直接采集系统声音，不需要额外授权</div></li>
+        </ul>
+      </section>
+    </div>
+
+    <footer>
+      <div class="dots"></div>
+      <div class="nav">
+        <button class="btn" id="btn-prev">上一步</button>
+        <button class="btn primary" id="btn-next">下一步</button>
+        <button class="btn" id="btn-settings" hidden>打开设置</button>
+        <button class="btn primary" id="btn-done" hidden>开始使用</button>
+      </div>
+    </footer>
+  </body>
+</html>

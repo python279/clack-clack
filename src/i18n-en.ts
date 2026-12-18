@@ -35,6 +35,11 @@ export const EN: Record<string, string> = {
     "The two characters bicker during a shift change (synthesized babble, no real speech)",
   试听: "Preview",
   桌宠大小: "Pet size",
+  取景: "Framing",
+  "全身显示头到脚和凳子；半身只显示上半身和键盘，占用屏幕更少":
+    "Full body shows head to toe with the stool; half body shows only the upper body and keyboard, taking less screen space",
+  全身: "Full body",
+  半身: "Half body",
   现实镜像: "Mirror",
   "水平翻转桌宠与键鼠画面，使动作方向与现实双手一致":
     "Flip the pet horizontally so her hands match your real hands",

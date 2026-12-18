@@ -4,10 +4,20 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 /// 角色目录：id 必须与前端 src/characters/catalog.ts 保持一致。第一个为默认角色。
-pub const CATALOG: &[(&str, &str)] = &[
-    ("xuejie", "学姐"),
-    ("xiaokui", "小葵"),
-    ("lanlan", "蓝蓝"),
+pub const CATALOG: &[(&str, &str, &str)] = &[
+    ("xuejie", "学姐", "Senpai"),
+    ("xiaokui", "小葵", "Sunny"),
+    ("lanlan", "蓝蓝", "Blue"),
+    ("xiawan", "夏晚", "Vesper"),
+    ("linzhixia", "林知夏", "Zhixia"),
+    ("taotao", "桃桃", "Peach"),
+    ("sumo", "苏墨", "Ink"),
+    ("xiaoman", "小满", "Lemon"),
+    ("yuejian", "月见", "Moon"),
+    ("ailin", "艾琳", "Eileen"),
+    ("naitang", "奶糖", "Candy"),
+    ("shenqing", "沈青", "Shen"),
+    ("xingye", "星野", "Hoshino"),
 ];
 pub const MAX_NAME_CHARS: usize = 12;
 
@@ -19,14 +29,15 @@ pub const KEY_TIMBRES: &[&str] = &[
 pub const MOUSE_TIMBRES: &[&str] = &["crisp", "silent", "gaming"];
 
 pub fn is_known(id: &str) -> bool {
-    CATALOG.iter().any(|(i, _)| *i == id)
+    CATALOG.iter().any(|(i, _, _)| *i == id)
 }
 
-pub fn default_name(id: &str) -> &'static str {
+/// 角色的默认名字，lang 为 i18n::resolve 的结果（"zh-CN" 或 "en"）。
+pub fn default_name(id: &str, lang: &str) -> &'static str {
     CATALOG
         .iter()
-        .find(|(i, _)| *i == id)
-        .map(|(_, n)| *n)
+        .find(|(i, _, _)| *i == id)
+        .map(|(_, zh, en)| if lang == "en" { *en } else { *zh })
         .unwrap_or("")
 }
 
@@ -75,6 +86,8 @@ pub struct Settings {
     pub language: String,
     /// 操作台：work 跟随键鼠，party 跟随系统正在播放的音乐打碟
     pub stage_mode: String,
+    /// 取景：full 全身（含凳子和桌腿），half 只显示上半身和键盘
+    pub view: String,
     /// 桌宠键盘的布局，取值见 KB_LAYOUTS
     pub kb_layout: String,
     /// 在键盘右侧显示数字小键盘
@@ -95,10 +108,17 @@ pub struct Settings {
     pub onboarded: bool,
     /// 桌宠窗口的物理像素位置，拖动停下后自动保存。由 Rust 维护，设置窗口提交时不会覆盖。
     pub pet_pos: Option<(i32, i32)>,
+    /// 设置结构版本，用于一次性迁移旧配置。由 Rust 维护。
+    #[serde(default)]
+    pub schema: u32,
 }
+
+/// 当前设置结构版本。1：角色改为全身造型，窗口变高，旧配置的桌宠大小按 70% 折算。
+pub const SCHEMA: u32 = 1;
 
 pub const LANGUAGES: &[&str] = &["auto", "zh-CN", "en"];
 pub const STAGE_MODES: &[&str] = &["work", "party"];
+pub const VIEWS: &[&str] = &["full", "half"];
 pub const KB_LAYOUTS: &[&str] = &["60", "75", "87"];
 pub const LIVE_BGS: &[&str] = &["none", "green", "blue", "magenta", "custom"];
 
@@ -122,7 +142,7 @@ impl Default for Settings {
             auto_switch: false,
             auto_switch_minutes: 30,
             clash_sound: true,
-            pet_scale: 100,
+            pet_scale: 70,
             mirror: false,
             reduce_motion: false,
             show_pet: true,
@@ -140,6 +160,7 @@ impl Default for Settings {
             mouse_timbre: MOUSE_TIMBRES[0].to_string(),
             language: LANGUAGES[0].to_string(),
             stage_mode: STAGE_MODES[0].to_string(),
+            view: VIEWS[0].to_string(),
             kb_layout: KB_LAYOUTS[0].to_string(),
             numpad: false,
             keycap_legends: true,
@@ -150,6 +171,7 @@ impl Default for Settings {
             live_bg_color: "#00ff00".to_string(),
             onboarded: false,
             pet_pos: None,
+            schema: SCHEMA,
         }
     }
 }
@@ -175,6 +197,7 @@ impl Settings {
         pick(&mut self.mouse_timbre, MOUSE_TIMBRES);
         pick(&mut self.language, LANGUAGES);
         pick(&mut self.stage_mode, STAGE_MODES);
+        pick(&mut self.view, VIEWS);
         pick(&mut self.kb_layout, KB_LAYOUTS);
         pick(&mut self.live_bg, LIVE_BGS);
         if !is_hex_color(&self.live_bg_color) {
@@ -186,11 +209,12 @@ impl Settings {
         self.stage_mode == "party"
     }
 
-    pub fn name_of(&self, id: &str) -> String {
+    /// 用户改过名就用用户的，否则用当前界面语言的默认名。
+    pub fn name_for(&self, id: &str, lang: &str) -> String {
         self.names
             .get(id)
             .cloned()
-            .unwrap_or_else(|| default_name(id).to_string())
+            .unwrap_or_else(|| default_name(id, lang).to_string())
     }
 
     pub fn load(path: &Path) -> Self {
@@ -198,6 +222,11 @@ impl Settings {
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
+        if s.schema < SCHEMA {
+            // 旧版窗口是 320x260，全身后变成 320x470，大小按比例折算，避免升级后突然变得很大
+            s.pet_scale = (s.pet_scale * 70 / 100 / 5 * 5).max(50);
+            s.schema = SCHEMA;
+        }
         s.sanitize();
         s
     }
@@ -274,8 +303,23 @@ mod tests {
         assert_eq!(s.kb_layout, "87");
         assert_eq!(s.live_bg_color, "#00ff00");
         assert_eq!(s.names.len(), 1);
-        assert_eq!(s.name_of("xuejie").chars().count(), MAX_NAME_CHARS);
-        assert_eq!(s.name_of("lanlan"), "蓝蓝");
+        assert_eq!(s.name_for("xuejie", "zh-CN").chars().count(), MAX_NAME_CHARS);
+        assert_eq!(s.name_for("lanlan", "zh-CN"), "蓝蓝");
+        assert_eq!(s.name_for("lanlan", "en"), "Blue");
+    }
+
+    #[test]
+    fn old_config_scale_is_migrated_once() {
+        let dir = std::env::temp_dir().join(format!("belle-clack-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        std::fs::write(&path, r#"{"pet_scale":100}"#).unwrap();
+        let s = Settings::load(&path);
+        assert_eq!(s.pet_scale, 70);
+        assert_eq!(s.schema, SCHEMA);
+        s.save(&path);
+        assert_eq!(Settings::load(&path).pet_scale, 70);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -284,6 +328,6 @@ mod tests {
         assert_eq!(s.character, "xiaokui");
         assert!(s.privacy);
         assert!(s.transition);
-        assert_eq!(s.pet_scale, 100);
+        assert_eq!(s.pet_scale, 70);
     }
 }

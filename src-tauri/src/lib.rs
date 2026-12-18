@@ -27,9 +27,11 @@ use input::Input;
 use settings::{CharacterInfo, Settings, SettingsPayload, CATALOG};
 use watch::SystemState;
 
-/// 桌宠窗口在 100% 时的逻辑尺寸，与 tauri.conf.json 保持一致。
+/// 桌宠窗口在 100% 时的逻辑尺寸。全身 320x470，半身（上半身和键盘）320x275；
+/// tauri.conf.json 里的初始尺寸与全身 70% 一致。
 const PET_W: f64 = 320.0;
-const PET_H: f64 = 260.0;
+const PET_H_FULL: f64 = 470.0;
+const PET_H_HALF: f64 = 275.0;
 
 /// 键鼠监听线程和系统状态轮询线程读取的运行期开关。
 #[derive(Default)]
@@ -190,9 +192,10 @@ fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     app.get_webview_window("main")
 }
 
-fn pet_size(scale: u32) -> LogicalSize<f64> {
+fn pet_size(scale: u32, view: &str) -> LogicalSize<f64> {
     let k = scale as f64 / 100.0;
-    LogicalSize::new(PET_W * k, PET_H * k)
+    let h = if view == "half" { PET_H_HALF } else { PET_H_FULL };
+    LogicalSize::new(PET_W * k, h * k)
 }
 
 fn current_settings(app: &AppHandle) -> Settings {
@@ -203,20 +206,21 @@ fn payload(app: &AppHandle) -> SettingsPayload {
     let state = app.state::<AppState>();
     let settings = state.settings.lock().unwrap().clone();
     let party_error = state.party_error.lock().unwrap().clone();
+    let lang = i18n::resolve(&settings.language);
     SettingsPayload {
         characters: CATALOG
             .iter()
-            .map(|(id, _)| CharacterInfo {
+            .map(|(id, _, _)| CharacterInfo {
                 id: id.to_string(),
-                name: settings.name_of(id),
-                default_name: settings::default_name(id).to_string(),
+                name: settings.name_for(id, lang),
+                default_name: settings::default_name(id, lang).to_string(),
             })
             .collect(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         input_monitoring: permissions::input_monitoring_granted(),
         accessibility: permissions::accessibility_granted(),
         screen_capture: permissions::screen_capture_granted(),
-        lang: i18n::resolve(&settings.language).to_string(),
+        lang: lang.to_string(),
         platform: std::env::consts::OS,
         party_error,
         settings,
@@ -245,7 +249,7 @@ fn apply_runtime(app: &AppHandle, s: &Settings) {
         .store(s.password_guard, Ordering::Relaxed);
 
     if let Some(w) = main_window(app) {
-        let _ = w.set_size(pet_size(s.pet_scale));
+        let _ = w.set_size(pet_size(s.pet_scale, &s.view));
         let _ = w.set_always_on_top(s.always_on_top);
         let _ = w.set_visible_on_all_workspaces(s.all_desktops);
         let _ = w.set_ignore_cursor_events(s.click_through);
@@ -370,13 +374,13 @@ fn watch_position(app: &AppHandle) {
 
 fn reset_pet_position(app: &AppHandle) {
     update(app, |s| s.show_pet = true);
-    let scale = current_settings(app).pet_scale;
+    let cur = current_settings(app);
     let Some(w) = main_window(app) else { return };
     if let Ok(Some(monitor)) = app.primary_monitor() {
         let factor = monitor.scale_factor();
         let origin = monitor.position().to_logical::<f64>(factor);
         let screen = monitor.size().to_logical::<f64>(factor);
-        let size = pet_size(scale);
+        let size = pet_size(cur.pet_scale, &cur.view);
         let pos = LogicalPosition::new(
             origin.x + screen.width - size.width - 40.0,
             origin.y + screen.height - size.height - 80.0,
@@ -415,7 +419,7 @@ fn open_onboarding_window(app: &AppHandle) -> tauri::Result<()> {
     }
     let w = WebviewWindowBuilder::new(app, "onboarding", WebviewUrl::App("onboarding.html".into()))
         .title(t(lang_of(app), "欢迎使用 Belle Clack"))
-        .inner_size(560.0, 480.0)
+        .inner_size(560.0, 520.0)
         .resizable(false)
         .center()
         .build()?;
@@ -438,8 +442,8 @@ fn build_menu(app: &AppHandle, state: &AppState) -> tauri::Result<Menu<tauri::Wr
     // 换班子菜单：角色列表 + 改名
     let rename = MenuItemBuilder::with_id("rename", t(lang, "改名…")).build(app)?;
     let mut characters = SubmenuBuilder::with_id(app, "characters", t(lang, "换班"));
-    for (id, _) in CATALOG {
-        let item = CheckMenuItemBuilder::with_id(format!("char:{id}"), s.name_of(id))
+    for (id, _, _) in CATALOG {
+        let item = CheckMenuItemBuilder::with_id(format!("char:{id}"), s.name_for(id, lang))
             .checked(*id == s.character)
             .build(app)?;
         characters = characters.item(&item);
@@ -541,6 +545,7 @@ fn save_settings(app: AppHandle, mut settings: Settings) {
     let current = current_settings(&app);
     // 这些字段只由 Rust 或专门的命令维护，避免设置窗口持有的旧值把它们覆盖回去
     settings.pet_pos = current.pet_pos;
+    settings.schema = current.schema;
     settings.names = current.names;
     settings.onboarded = current.onboarded;
     commit(&app, settings);

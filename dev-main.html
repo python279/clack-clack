@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // 开发用：在浏览器里模拟 Tauri 后端，调用 window.emit(event, payload) 触发事件
+      const L = {};
+      const payload = {
+        character: "xuejie", names: {}, transition: true, auto_switch: false, auto_switch_minutes: 30,
+        clash_sound: false, pet_scale: 100, mirror: false, reduce_motion: false, show_pet: true,
+        always_on_top: true, all_desktops: true, click_through: false, paused: false, privacy: false,
+        key_bubble: true, key_sound: false, key_volume: 50, key_timbre: "blue", mouse_sound: false,
+        mouse_volume: 50, mouse_timbre: "crisp", language: "auto", stage_mode: "work", view: "full",
+        kb_layout: "60", numpad: false, keycap_legends: true, password_guard: true, fullscreen_hide: false,
+        video_mute: false, live_bg: "none", live_bg_color: "#00ff00", onboarded: true,
+        characters: [], lang: "zh-CN", platform: "macos", party_error: null,
+      };
+      window.__payload = payload;
+      window.__TAURI_INTERNALS__ = {
+        transformCallback(cb) { const id = Math.floor(Math.random() * 1e9); window["_" + id] = cb; return id; },
+        unregisterCallback() {},
+        convertFileSrc: (x) => x,
+        invoke: async (cmd, args) => {
+          if (cmd === "plugin:event|listen") { (L[args.event] ||= []).push(args.handler); return 1; }
+          if (cmd === "get_settings") return payload;
+          if (cmd === "get_system_state") return { fullscreen: false, video: false };
+          return null;
+        },
+      };
+      window.emit = (event, p) => (L[event] || []).forEach((h) => window["_" + h]({ event, id: 1, payload: p }));
+    </script>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>Belle Clack</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body style="background:#d8d2e0">
+    <!-- 320x470 的设计画布，桌宠大小和现实镜像通过 transform 作用于它 -->
+    <div id="root">
+      <div id="lights"><i></i><i></i><i></i></div>
+      <div id="stage"></div>
+      <div id="burst">!!</div>
+      <div id="nameplate"></div>
+      <div id="keylabels"></div>
+      <input id="rename" maxlength="12" hidden />
+    </div>
+  </body>
+</html>
