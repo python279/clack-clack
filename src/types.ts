@@ -22,6 +22,21 @@ export interface Settings {
   mouse_sound: boolean;
   mouse_volume: number;
   mouse_timbre: string;
+  /** auto | zh-CN | en */
+  language: string;
+  /** work | party */
+  stage_mode: string;
+  /** 60 | 75 | 87 */
+  kb_layout: string;
+  numpad: boolean;
+  keycap_legends: boolean;
+  password_guard: boolean;
+  fullscreen_hide: boolean;
+  video_mute: boolean;
+  /** none | green | blue | magenta | custom */
+  live_bg: string;
+  live_bg_color: string;
+  onboarded: boolean;
   /** 桌宠窗口位置（物理像素），由 Rust 维护 */
   pet_pos: [number, number] | null;
 }
@@ -36,6 +51,23 @@ export interface SettingsPayload extends Settings {
   characters: CharacterInfo[];
   autostart: boolean;
   input_monitoring: boolean;
+  accessibility: boolean;
+  screen_capture: boolean;
+  /** 实际使用的语言：zh-CN | en */
+  lang: string;
+  platform: "macos" | "windows" | "linux";
+  party_error: string | null;
+}
+
+export interface SystemState {
+  fullscreen: boolean;
+  video: boolean;
+}
+
+export interface PartyEvent {
+  level: number;
+  beat: boolean;
+  playing: boolean;
 }
 
 export interface InputEvent {

@@ -15,6 +15,22 @@
   display: none !important;
 }
 
+/* 平台专属内容：data-platform 由 main.ts 根据 Rust 返回的平台设置 */
+body:not([data-platform="macos"]) .mac-only,
+body:not([data-platform="windows"]) .windows-only {
+  display: none !important;
+}
+
+input[type="color"] {
+  width: 32px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
 * {
   box-sizing: border-box;
 }

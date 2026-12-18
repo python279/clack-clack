@@ -167,6 +167,128 @@ body.reduce-motion #burst {
   display: none;
 }
 
+/* ---- 键盘：按下的键下沉变暗 ---- */
+.key {
+  transition:
+    transform 60ms ease-out,
+    filter 60ms ease-out;
+}
+.key text {
+  font-family: -apple-system, "Segoe UI", sans-serif;
+  font-weight: 600;
+  pointer-events: none;
+}
+.key.pressed {
+  transform: translateY(0.8px);
+  filter: brightness(0.78);
+}
+
+/* ---- Party Time：收起键盘，戴上耳机打碟 ---- */
+.dj,
+.phones {
+  display: none;
+}
+#root.party .kb {
+  display: none;
+}
+#root.party .dj,
+#root.party .phones {
+  display: inline;
+}
+#root.party .mouse,
+#root.party .hand-r.on-mouse {
+  opacity: 0;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#root.party.playing .platter {
+  animation: spin 1.6s linear infinite;
+}
+#root.party .hand-l,
+#root.party .hand-r {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+#root.party .hand-l.up {
+  transform: translate(-6px, -18px) rotate(-8deg);
+}
+#root.party .hand-r.up {
+  transform: translate(6px, -18px) rotate(8deg);
+}
+@keyframes nod {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(5px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+#root.party.beat .head,
+#root.party.beat .body {
+  animation: nod 0.3s ease-out;
+}
+#root.party.beat .dj-led {
+  fill: #fff;
+}
+
+/* 舞台灯光：亮度跟随音量，每个节拍换一次颜色 */
+#lights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  --c1: #ff5fa8;
+  --c2: #7a5cff;
+  --c3: #33d6ff;
+}
+#lights[data-hue="1"] {
+  --c1: #33d6ff;
+  --c2: #ff5fa8;
+  --c3: #ffd23f;
+}
+#lights[data-hue="2"] {
+  --c1: #ffd23f;
+  --c2: #33d6ff;
+  --c3: #7a5cff;
+}
+#root.party.playing #lights {
+  opacity: calc(0.35 + var(--level, 0) * 2.5);
+}
+#lights i {
+  position: absolute;
+  top: -40px;
+  width: 140px;
+  height: 200px;
+  border-radius: 50%;
+  filter: blur(18px);
+  opacity: 0.45;
+  transition: background 0.2s ease;
+}
+#lights i:nth-child(1) {
+  left: -20px;
+  background: var(--c1);
+}
+#lights i:nth-child(2) {
+  left: 90px;
+  background: var(--c2);
+}
+#lights i:nth-child(3) {
+  left: 200px;
+  background: var(--c3);
+}
+body.reduce-motion #root .platter,
+body.reduce-motion #root .head,
+body.reduce-motion #root .body {
+  animation: none !important;
+}
+
 /* 按键名浮出 */
 #keylabels {
   position: absolute;

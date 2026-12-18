@@ -71,8 +71,46 @@ pub struct Settings {
     pub mouse_volume: u32,
     /// 鼠标音色，取值见 MOUSE_TIMBRES
     pub mouse_timbre: String,
+    /// 界面语言，取值见 LANGUAGES；auto 跟随系统
+    pub language: String,
+    /// 操作台：work 跟随键鼠，party 跟随系统正在播放的音乐打碟
+    pub stage_mode: String,
+    /// 桌宠键盘的布局，取值见 KB_LAYOUTS
+    pub kb_layout: String,
+    /// 在键盘右侧显示数字小键盘
+    pub numpad: bool,
+    /// 在键帽上显示字符
+    pub keycap_legends: bool,
+    /// 检测到正在输入密码时，不显示键名和键位
+    pub password_guard: bool,
+    /// 有应用全屏时自动隐藏桌宠
+    pub fullscreen_hide: bool,
+    /// 正在播放视频（或全屏）时静音键鼠音效
+    pub video_mute: bool,
+    /// 直播背景，取值见 LIVE_BGS；none 为透明
+    pub live_bg: String,
+    /// live_bg 为 custom 时使用的颜色，#rrggbb
+    pub live_bg_color: String,
+    /// 是否已完成首次运行引导
+    pub onboarded: bool,
     /// 桌宠窗口的物理像素位置，拖动停下后自动保存。由 Rust 维护，设置窗口提交时不会覆盖。
     pub pet_pos: Option<(i32, i32)>,
+}
+
+pub const LANGUAGES: &[&str] = &["auto", "zh-CN", "en"];
+pub const STAGE_MODES: &[&str] = &["work", "party"];
+pub const KB_LAYOUTS: &[&str] = &["60", "75", "87"];
+pub const LIVE_BGS: &[&str] = &["none", "green", "blue", "magenta", "custom"];
+
+fn is_hex_color(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// 把不在候选列表里的取值重置为第一个（默认值）。
+fn pick(value: &mut String, allowed: &[&str]) {
+    if !allowed.contains(&value.as_str()) {
+        *value = allowed[0].to_string();
+    }
 }
 
 impl Default for Settings {
@@ -100,6 +138,17 @@ impl Default for Settings {
             mouse_sound: true,
             mouse_volume: 50,
             mouse_timbre: MOUSE_TIMBRES[0].to_string(),
+            language: LANGUAGES[0].to_string(),
+            stage_mode: STAGE_MODES[0].to_string(),
+            kb_layout: KB_LAYOUTS[0].to_string(),
+            numpad: false,
+            keycap_legends: true,
+            password_guard: true,
+            fullscreen_hide: false,
+            video_mute: false,
+            live_bg: LIVE_BGS[0].to_string(),
+            live_bg_color: "#00ff00".to_string(),
+            onboarded: false,
             pet_pos: None,
         }
     }
@@ -122,12 +171,19 @@ impl Settings {
         self.auto_switch_minutes = self.auto_switch_minutes.clamp(1, 240);
         self.key_volume = self.key_volume.min(100);
         self.mouse_volume = self.mouse_volume.min(100);
-        if !KEY_TIMBRES.contains(&self.key_timbre.as_str()) {
-            self.key_timbre = KEY_TIMBRES[0].to_string();
+        pick(&mut self.key_timbre, KEY_TIMBRES);
+        pick(&mut self.mouse_timbre, MOUSE_TIMBRES);
+        pick(&mut self.language, LANGUAGES);
+        pick(&mut self.stage_mode, STAGE_MODES);
+        pick(&mut self.kb_layout, KB_LAYOUTS);
+        pick(&mut self.live_bg, LIVE_BGS);
+        if !is_hex_color(&self.live_bg_color) {
+            self.live_bg_color = "#00ff00".to_string();
         }
-        if !MOUSE_TIMBRES.contains(&self.mouse_timbre.as_str()) {
-            self.mouse_timbre = MOUSE_TIMBRES[0].to_string();
-        }
+    }
+
+    pub fn party(&self) -> bool {
+        self.stage_mode == "party"
     }
 
     pub fn name_of(&self, id: &str) -> String {
@@ -173,6 +229,16 @@ pub struct SettingsPayload {
     pub autostart: bool,
     /// 输入监控权限是否已授予（读取系统状态）
     pub input_monitoring: bool,
+    /// 辅助功能权限（macOS，用于识别密码输入框）
+    pub accessibility: bool,
+    /// 屏幕录制权限（macOS，Party Time 采集系统声音需要）
+    pub screen_capture: bool,
+    /// 实际使用的界面语言（auto 已解析为具体语言）
+    pub lang: String,
+    /// macos | windows | linux
+    pub platform: &'static str,
+    /// Party Time 采集失败时的原因
+    pub party_error: Option<String>,
 }
 
 #[cfg(test)]
@@ -188,6 +254,9 @@ mod tests {
             auto_switch_minutes: 0,
             key_timbre: "nope".into(),
             mouse_timbre: "silent".into(),
+            language: "fr".into(),
+            kb_layout: "87".into(),
+            live_bg_color: "green".into(),
             ..Default::default()
         };
         s.names.insert("xuejie".into(), "  小学姐这个名字超过了十二个字的限制啊  ".into());
@@ -201,6 +270,9 @@ mod tests {
         assert_eq!(s.auto_switch_minutes, 1);
         assert_eq!(s.key_timbre, KEY_TIMBRES[0]);
         assert_eq!(s.mouse_timbre, "silent");
+        assert_eq!(s.language, "auto");
+        assert_eq!(s.kb_layout, "87");
+        assert_eq!(s.live_bg_color, "#00ff00");
         assert_eq!(s.names.len(), 1);
         assert_eq!(s.name_of("xuejie").chars().count(), MAX_NAME_CHARS);
         assert_eq!(s.name_of("lanlan"), "蓝蓝");

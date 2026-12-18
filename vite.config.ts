@@ -8,12 +8,13 @@ export default defineConfig(() => ({
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
-  // 多页面：桌宠主窗口 + 设置窗口
+  // 多页面：桌宠主窗口 + 设置窗口 + 首次运行引导
   build: {
     rollupOptions: {
       input: {
         main: "index.html",
         settings: "settings.html",
+        onboarding: "onboarding.html",
       },
     },
   },

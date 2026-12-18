@@ -1,13 +1,14 @@
-import type { CharacterDef, HairStyle } from "./types";
+import { renderKeyboard, type KeyboardOptions } from "./keyboard";
+import type { CharacterDef, HairStyle, Palette } from "./types";
 
 /**
  * 把角色定义渲染成一段 320x260 的 SVG。
  *
  * 每个角色的 SVG 都包含这些 class，供 main.ts 和 CSS 使用：
- *   .body  身体   .head  头   .desk  键盘   .mouse  鼠标
- *   .hand-l 左手  .hand-r 右手
+ *   .body  身体   .head  头   .desk  桌面（.kb 键盘 / .dj 打碟台）   .mouse  鼠标
+ *   .hand-l 左手  .hand-r 右手   .phones  Party Time 时戴上的耳机
  */
-export function renderFigure(d: CharacterDef): string {
+export function renderFigure(d: CharacterDef, kb: KeyboardOptions): string {
   const p = d.palette;
   return `
 <svg viewBox="0 0 320 260" xmlns="http://www.w3.org/2000/svg">
@@ -26,10 +27,12 @@ export function renderFigure(d: CharacterDef): string {
     <circle cx="175.5" cy="94" r="1.4" fill="#fff"/>
     <path d="M153 114 Q160 120 167 114" stroke="#c9566b" stroke-width="2.4" fill="none" stroke-linecap="round"/>
     ${d.glasses ? glasses() : ""}
+    ${headphones(p)}
   </g>
   <g class="desk">
     <rect x="62" y="186" width="196" height="52" rx="8" fill="${p.deskBase}"/>
-    ${keys(p.keyCap)}
+    <g class="kb">${renderKeyboard(kb, p.keyCap, p.deskBase)}</g>
+    ${djDeck(p)}
   </g>
   <g class="mouse"><rect x="268" y="204" width="22" height="32" rx="10" fill="${p.keyCap}" stroke="${p.deskBase}" stroke-width="2"/></g>
   <g class="hand-l"><ellipse cx="124" cy="196" rx="16" ry="11" fill="${p.skin}"/></g>
@@ -69,14 +72,37 @@ function glasses(): string {
     </g>`;
 }
 
-function keys(fill: string): string {
-  const rects: string[] = [];
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 10; col++) {
-      rects.push(
-        `<rect x="${72 + col * 17.5}" y="${196 + row * 13}" width="14" height="10" rx="2" fill="${fill}"/>`,
-      );
-    }
-  }
-  return rects.join("");
+/** 只重新生成键盘（布局、小键盘、刻字设置变化时使用） */
+export function renderKeys(d: CharacterDef, kb: KeyboardOptions): string {
+  return renderKeyboard(kb, d.palette.keyCap, d.palette.deskBase);
+}
+
+function headphones(p: Palette): string {
+  return `
+    <g class="phones">
+      <path d="M118 92 C118 40 202 40 202 92" stroke="${p.deskBase}" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <rect x="110" y="84" width="14" height="24" rx="6" fill="${p.outfitAccent}"/>
+      <rect x="196" y="84" width="14" height="24" rx="6" fill="${p.outfitAccent}"/>
+    </g>`;
+}
+
+/** 打碟台：两个唱盘 + 中间的混音器 */
+function djDeck(p: Palette): string {
+  const platter = (cx: number) => `
+      <g class="platter" style="transform-origin: ${cx}px 212px">
+        <circle cx="${cx}" cy="212" r="19" fill="#1f1a24"/>
+        <circle cx="${cx}" cy="212" r="12" fill="#2d2633"/>
+        <circle cx="${cx}" cy="212" r="4" fill="${p.outfitAccent}"/>
+        <rect x="${cx - 1}" y="194" width="2" height="8" fill="#e8e0ee"/>
+      </g>`;
+  return `
+    <g class="dj">
+      ${platter(104)}
+      ${platter(216)}
+      <rect x="140" y="196" width="40" height="32" rx="4" fill="#2d2633"/>
+      <rect x="148" y="202" width="4" height="20" rx="2" fill="${p.keyCap}"/>
+      <rect x="158" y="202" width="4" height="20" rx="2" fill="${p.keyCap}"/>
+      <rect x="168" y="202" width="4" height="20" rx="2" fill="${p.keyCap}"/>
+      <circle class="dj-led" cx="160" cy="225" r="2" fill="${p.outfitAccent}"/>
+    </g>`;
 }

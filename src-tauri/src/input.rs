@@ -181,7 +181,7 @@ mod macos {
             82 => "Kp0", 83 => "Kp1", 84 => "Kp2", 85 => "Kp3", 86 => "Kp4", 87 => "Kp5",
             88 => "Kp6", 89 => "Kp7", 91 => "Kp8", 92 => "Kp9", 76 => "KpReturn",
             78 => "KpMinus", 69 => "KpPlus", 67 => "KpMultiply", 75 => "KpDivide",
-            65 => "KpDot",
+            65 => "KpDelete", 71 => "NumLock", 114 => "Insert",
             _ => return format!("Unknown({code})"),
         };
         name.to_string()

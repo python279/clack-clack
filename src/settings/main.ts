@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { setLang, t, translateDom } from "../i18n";
 import { KEY_TIMBRES, MOUSE_TIMBRES, previewClash, previewKey, previewMouse } from "../sound";
-import type { SettingsPayload } from "../types";
+import type { SettingsPayload, SystemState } from "../types";
 
 /**
  * 设置窗口。
@@ -32,12 +33,16 @@ document.querySelectorAll<HTMLButtonElement>(".nav-item").forEach((btn) =>
 
 // ---------- 音色 ----------
 
-byId<HTMLSelectElement>("key-timbre").replaceChildren(
-  ...KEY_TIMBRES.map((t) => new Option(t.label, t.id)),
-);
-byId<HTMLSelectElement>("mouse-timbre").replaceChildren(
-  ...MOUSE_TIMBRES.map((t) => new Option(t.label, t.id)),
-);
+function fillTimbres() {
+  const keySel = byId<HTMLSelectElement>("key-timbre");
+  const mouseSel = byId<HTMLSelectElement>("mouse-timbre");
+  const keep = [keySel.value, mouseSel.value];
+  keySel.replaceChildren(...KEY_TIMBRES.map((x) => new Option(t(x.label), x.id)));
+  mouseSel.replaceChildren(...MOUSE_TIMBRES.map((x) => new Option(t(x.label), x.id)));
+  if (keep[0]) keySel.value = keep[0];
+  if (keep[1]) mouseSel.value = keep[1];
+}
+fillTimbres();
 
 const sliderValue = (key: string) =>
   Number(document.querySelector<HTMLInputElement>(`[data-key="${key}"]`)?.value ?? 50);
@@ -130,18 +135,20 @@ renameInput.addEventListener("keydown", (e) => {
 
 // ---------- 其他按钮 ----------
 
-byId("btn-find-pet").addEventListener("click", () => {
-  invoke("find_pet").catch((e) => console.error(e));
-});
-byId("btn-im-settings").addEventListener("click", () => {
-  invoke("open_input_monitoring_settings").catch((e) => console.error(e));
-});
-byId("btn-im-relaunch").addEventListener("click", () => {
-  invoke("relaunch_app").catch((e) => console.error(e));
-});
-byId("btn-quit").addEventListener("click", () => {
-  invoke("quit_app").catch((e) => console.error(e));
-});
+const run = (cmd: string, args?: Record<string, unknown>) =>
+  invoke(cmd, args).catch((e) => console.error(cmd, e));
+
+byId("btn-find-pet").addEventListener("click", () => run("find_pet"));
+document.querySelectorAll<HTMLButtonElement>("[data-permission]").forEach((btn) =>
+  btn.addEventListener("click", () => run("open_permission_settings", { kind: btn.dataset.permission })),
+);
+byId("btn-party-permission").addEventListener("click", () =>
+  run("open_permission_settings", { kind: "screen" }),
+);
+byId("btn-im-relaunch").addEventListener("click", () => run("relaunch_app"));
+byId("btn-party-relaunch").addEventListener("click", () => run("relaunch_app"));
+byId("btn-onboarding").addEventListener("click", () => run("open_onboarding"));
+byId("btn-quit").addEventListener("click", () => run("quit_app"));
 
 // ---------- 检查更新 ----------
 
@@ -165,21 +172,24 @@ checkBtn.addEventListener("click", async () => {
   checkBtn.disabled = true;
   installBtn.hidden = true;
   notesBox.hidden = true;
-  setUpdateStatus("正在检查…");
+  setUpdateStatus(t("正在检查…"));
   try {
     const info = await invoke<UpdateInfo | null>("check_update");
     if (!info) {
-      setUpdateStatus("已是最新版本", "ok");
+      setUpdateStatus(t("已是最新版本"), "ok");
       return;
     }
-    setUpdateStatus(`发现新版本 ${info.version}（当前 ${info.current_version}）`, "warn");
+    setUpdateStatus(
+      t("发现新版本 {v}（当前 {c}）").replace("{v}", info.version).replace("{c}", info.current_version),
+      "warn",
+    );
     if (info.notes) {
       byId("update-notes-text").textContent = info.notes;
       notesBox.hidden = false;
     }
     installBtn.hidden = false;
   } catch (e) {
-    setUpdateStatus(`检查失败：${e}`, "warn");
+    setUpdateStatus(`${t("检查失败：")}${e}`, "warn");
   } finally {
     checkBtn.disabled = false;
   }
@@ -188,21 +198,80 @@ checkBtn.addEventListener("click", async () => {
 installBtn.addEventListener("click", async () => {
   installBtn.disabled = true;
   checkBtn.disabled = true;
-  setUpdateStatus("正在下载并安装，完成后会自动重启…");
+  setUpdateStatus(t("正在下载并安装，完成后会自动重启…"));
   try {
     // 成功时应用会重启，这里不会返回
     await invoke("install_update");
   } catch (e) {
-    setUpdateStatus(`安装失败：${e}`, "warn");
+    setUpdateStatus(`${t("安装失败：")}${e}`, "warn");
     installBtn.disabled = false;
     checkBtn.disabled = false;
   }
 });
 
+// ---------- 状态显示 ----------
+
+function setStatus(el: Element, ok: boolean, okText = "已允许", warnText = "未允许") {
+  el.textContent = t(ok ? okText : warnText);
+  el.className = `status ${ok ? "ok" : "warn"}`;
+}
+
+function syncPermissions(p: SettingsPayload) {
+  document.querySelectorAll("[data-im-status]").forEach((el) => setStatus(el, p.input_monitoring));
+  document.querySelectorAll("[data-ax-status]").forEach((el) => setStatus(el, p.accessibility));
+  document.querySelectorAll("[data-sc-status]").forEach((el) => setStatus(el, p.screen_capture));
+  byId("btn-im-relaunch").hidden = p.input_monitoring;
+  document.querySelector<HTMLElement>('[data-permission="accessibility"]')!.hidden = p.accessibility;
+  document.querySelector<HTMLElement>('[data-permission="screen"]')!.hidden = p.screen_capture;
+
+  byId("password-desc").textContent =
+    p.platform === "macos" && !p.accessibility
+      ? t("正在输入密码时，不显示键名和具体键位。授权「辅助功能」后可识别更多密码框")
+      : t("正在输入密码时，不显示键名和具体键位");
+}
+
+function syncParty(p: SettingsPayload) {
+  const on = p.stage_mode === "party";
+  byId("party-row").hidden = !on;
+  if (!on) return;
+  const status = byId("party-status");
+  const needsScreen = p.platform === "macos" && !p.screen_capture;
+  if (p.party_error) {
+    setStatus(status, false, "", "未开始");
+    byId("party-desc").textContent = t(p.party_error);
+  } else {
+    setStatus(status, true, "正在聆听");
+    byId("party-desc").textContent = t("播放音乐时角色会戴上耳机打碟，灯光跟着节拍变化");
+  }
+  byId("btn-party-permission").hidden = !needsScreen;
+  byId("btn-party-relaunch").hidden = !p.party_error || !p.screen_capture;
+}
+
+function showSystemState(s: SystemState) {
+  const el = document.querySelector("[data-system-status]");
+  if (!el) return;
+  const text = s.fullscreen ? "有应用全屏" : s.video ? "正在播放视频" : "未检测到";
+  el.textContent = t(text);
+  el.className = `status ${s.fullscreen || s.video ? "warn" : "ok"}`;
+}
+let lastSystem: SystemState = { fullscreen: false, video: false };
+
 // ---------- 回填 ----------
+
+let appliedLang = "";
 
 function sync(p: SettingsPayload) {
   state = p;
+  document.body.dataset.platform = p.platform;
+
+  if (p.lang !== appliedLang) {
+    appliedLang = p.lang;
+    setLang(p.lang);
+    translateDom();
+    fillTimbres();
+    showSystemState(lastSystem);
+    if (version) showVersion();
+  }
 
   const sel = byId<HTMLSelectElement>("character-select");
   if (document.activeElement !== sel) {
@@ -229,22 +298,39 @@ function sync(p: SettingsPayload) {
   // 自动换班关闭时，时长输入不可编辑
   const minutes = document.querySelector<HTMLInputElement>('[data-key="auto_switch_minutes"]');
   if (minutes) minutes.disabled = !p.auto_switch;
+  byId("live-bg-color").hidden = p.live_bg !== "custom";
 
-  const granted = p.input_monitoring;
-  document.querySelectorAll<HTMLElement>("[data-im-status]").forEach((el) => {
-    el.textContent = granted ? "已允许" : "未允许";
-    el.className = `status ${granted ? "ok" : "warn"}`;
-  });
-  byId("btn-im-relaunch").hidden = granted;
+  syncPermissions(p);
+  syncParty(p);
+}
+
+let version = "";
+function showVersion() {
+  document
+    .querySelectorAll<HTMLElement>("[data-app-version]")
+    .forEach((el) => (el.textContent = `${t("版本")} ${version}`));
 }
 
 async function start() {
   await listen<SettingsPayload>("settings-changed", (e) => sync(e.payload));
+  await listen<SystemState>("system-state", (e) => {
+    lastSystem = e.payload;
+    showSystemState(e.payload);
+  });
   sync(await invoke<SettingsPayload>("get_settings"));
-  const version = await invoke<string>("app_version");
-  document
-    .querySelectorAll<HTMLElement>("[data-app-version]")
-    .forEach((el) => (el.textContent = `版本 ${version}`));
+  lastSystem = await invoke<SystemState>("get_system_state");
+  showSystemState(lastSystem);
+  version = await invoke<string>("app_version");
+  showVersion();
+
+  // 用户在系统设置里授权后不会通知应用，窗口可见时定期刷新权限状态
+  window.setInterval(async () => {
+    if (document.visibilityState !== "visible" || !state) return;
+    const p = await invoke<SettingsPayload>("get_settings");
+    state = p;
+    syncPermissions(p);
+    syncParty(p);
+  }, 3000);
 }
 
 start();

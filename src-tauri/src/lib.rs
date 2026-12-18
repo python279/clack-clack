@@ -1,6 +1,9 @@
+mod i18n;
 mod input;
+mod party;
 mod permissions;
 mod settings;
+mod watch;
 
 use std::path::PathBuf;
 use std::sync::{
@@ -16,27 +19,39 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
     WebviewWindowBuilder, WindowEvent,
 };
-use tauri_plugin_autostart::{ManagerExt, MacosLauncher};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use i18n::t;
 use input::Input;
 use settings::{CharacterInfo, Settings, SettingsPayload, CATALOG};
+use watch::SystemState;
 
 /// 桌宠窗口在 100% 时的逻辑尺寸，与 tauri.conf.json 保持一致。
 const PET_W: f64 = 320.0;
 const PET_H: f64 = 260.0;
 
-/// 键鼠监听线程读取的运行期开关，由 Settings 同步。
+/// 键鼠监听线程和系统状态轮询线程读取的运行期开关。
 #[derive(Default)]
 struct Flags {
     paused: AtomicBool,
     privacy: AtomicBool,
+    /// Party Time 模式下不再推送键鼠事件
+    party: AtomicBool,
+    password_guard: AtomicBool,
+    /// 焦点当前在密码输入框
+    in_password: AtomicBool,
+    /// Party 采集正在启动中，避免重复启动
+    party_starting: AtomicBool,
 }
 
 struct AppState {
     settings: Mutex<Settings>,
     path: PathBuf,
     flags: Arc<Flags>,
+    party: Mutex<Option<party::Capture>>,
+    party_error: Mutex<Option<String>>,
+    system: Mutex<SystemState>,
 }
 
 /// 最近一次检查到的更新，安装时取出使用。
@@ -55,13 +70,21 @@ struct UpdateInfo {
 struct InputEvent {
     /// key_down | key_up | mouse_move | mouse_down | mouse_up | wheel
     kind: &'static str,
-    /// 键码名（如 KeyA、Space）。隐私模式下为 None。
+    /// 键码名（如 KeyA、Space）。隐私模式或正在输入密码时为 None。
     key: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+struct SystemStateEvent {
+    fullscreen: bool,
+    video: bool,
 }
 
 fn emit_input(app: &AppHandle, kind: &'static str, key: Option<String>) {
     let _ = app.emit("input", InputEvent { kind, key });
 }
+
+// ---------- 全局键鼠监听 ----------
 
 /// 在独立线程里监听全局键鼠事件。
 ///
@@ -74,7 +97,7 @@ fn spawn_input_listener(app: AppHandle, flags: Arc<Flags>) {
             while !permissions::input_monitoring_granted() {
                 std::thread::sleep(Duration::from_secs(2));
             }
-            // 通知设置窗口刷新权限状态
+            // 通知设置窗口和引导页刷新权限状态
             let _ = app.emit("settings-changed", payload(&app));
         }
         loop {
@@ -88,34 +111,77 @@ fn spawn_input_listener(app: AppHandle, flags: Arc<Flags>) {
 fn run_input_listener(app: &AppHandle, flags: &Arc<Flags>) {
     let app = app.clone();
     let flags = flags.clone();
-    {
-        let mut last_move = Instant::now();
-        let callback = move |event: Input| {
-            if flags.paused.load(Ordering::Relaxed) {
-                return;
-            }
-            let privacy = flags.privacy.load(Ordering::Relaxed);
-            let key_name = |k: String| (!privacy).then_some(k);
+    let mut last_move = Instant::now();
+    let callback = move |event: Input| {
+        if flags.paused.load(Ordering::Relaxed) || flags.party.load(Ordering::Relaxed) {
+            return;
+        }
+        let hide_key = flags.privacy.load(Ordering::Relaxed)
+            || (flags.password_guard.load(Ordering::Relaxed)
+                && flags.in_password.load(Ordering::Relaxed));
+        let key_name = |k: String| (!hide_key).then_some(k);
 
-            match event {
-                Input::KeyDown(k) => emit_input(&app, "key_down", key_name(k)),
-                Input::KeyUp(k) => emit_input(&app, "key_up", key_name(k)),
-                Input::MouseDown => emit_input(&app, "mouse_down", None),
-                Input::MouseUp => emit_input(&app, "mouse_up", None),
-                Input::Wheel => emit_input(&app, "wheel", None),
-                Input::MouseMove => {
-                    // 鼠标移动事件很密集，限制到约 60Hz。
-                    if last_move.elapsed() >= Duration::from_millis(16) {
-                        last_move = Instant::now();
-                        emit_input(&app, "mouse_move", None);
-                    }
+        match event {
+            Input::KeyDown(k) => emit_input(&app, "key_down", key_name(k)),
+            Input::KeyUp(k) => emit_input(&app, "key_up", key_name(k)),
+            Input::MouseDown => emit_input(&app, "mouse_down", None),
+            Input::MouseUp => emit_input(&app, "mouse_up", None),
+            Input::Wheel => emit_input(&app, "wheel", None),
+            Input::MouseMove => {
+                // 鼠标移动事件很密集，限制到约 60Hz。
+                if last_move.elapsed() >= Duration::from_millis(16) {
+                    last_move = Instant::now();
+                    emit_input(&app, "mouse_move", None);
                 }
             }
-        };
-        if let Err(e) = input::listen(callback) {
-            eprintln!("全局键鼠监听失败: {e}（macOS 请在「隐私与安全性 → 输入监控」授权）");
         }
+    };
+    if let Err(e) = input::listen(callback) {
+        eprintln!("全局键鼠监听失败: {e}（macOS 请在「隐私与安全性 → 输入监控」授权）");
     }
+}
+
+// ---------- 系统状态轮询：全屏、视频、密码框 ----------
+
+fn spawn_system_watch(app: AppHandle, flags: Arc<Flags>) {
+    std::thread::spawn(move || {
+        let mut tick = 0u32;
+        loop {
+            if flags.password_guard.load(Ordering::Relaxed) {
+                let use_ax = permissions::accessibility_granted();
+                flags
+                    .in_password
+                    .store(watch::in_password_field(use_ax), Ordering::Relaxed);
+            } else {
+                flags.in_password.store(false, Ordering::Relaxed);
+            }
+
+            // 全屏和视频状态变化不频繁，约 1.6 秒检查一次
+            if tick.is_multiple_of(4) {
+                let next = watch::system_state();
+                let changed = {
+                    let state = app.state::<AppState>();
+                    let mut current = state.system.lock().unwrap();
+                    let changed = *current != next;
+                    *current = next;
+                    changed
+                };
+                if changed {
+                    let _ = app.emit(
+                        "system-state",
+                        SystemStateEvent {
+                            fullscreen: next.fullscreen,
+                            video: next.video,
+                        },
+                    );
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || apply_visibility(&handle));
+                }
+            }
+            tick = tick.wrapping_add(1);
+            std::thread::sleep(Duration::from_millis(400));
+        }
+    });
 }
 
 // ---------- 设置的唯一写入路径 ----------
@@ -129,13 +195,14 @@ fn pet_size(scale: u32) -> LogicalSize<f64> {
     LogicalSize::new(PET_W * k, PET_H * k)
 }
 
+fn current_settings(app: &AppHandle) -> Settings {
+    app.state::<AppState>().settings.lock().unwrap().clone()
+}
+
 fn payload(app: &AppHandle) -> SettingsPayload {
-    let settings = app
-        .state::<AppState>()
-        .settings
-        .lock()
-        .unwrap()
-        .clone();
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().unwrap().clone();
+    let party_error = state.party_error.lock().unwrap().clone();
     SettingsPayload {
         characters: CATALOG
             .iter()
@@ -147,23 +214,86 @@ fn payload(app: &AppHandle) -> SettingsPayload {
             .collect(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         input_monitoring: permissions::input_monitoring_granted(),
+        accessibility: permissions::accessibility_granted(),
+        screen_capture: permissions::screen_capture_granted(),
+        lang: i18n::resolve(&settings.language).to_string(),
+        platform: std::env::consts::OS,
+        party_error,
         settings,
     }
 }
 
-/// 把运行期相关的设置同步到窗口和键鼠监听线程。
+/// 桌宠是否应该显示：用户没有隐藏，且没有因为全屏被自动隐藏。
+fn apply_visibility(app: &AppHandle) {
+    let s = current_settings(app);
+    let fullscreen = app.state::<AppState>().system.lock().unwrap().fullscreen;
+    if let Some(w) = main_window(app) {
+        let visible = s.show_pet && !(s.fullscreen_hide && fullscreen);
+        let _ = if visible { w.show() } else { w.hide() };
+    }
+}
+
+/// 把运行期相关的设置同步到窗口、键鼠监听线程和 Party 采集。
 fn apply_runtime(app: &AppHandle, s: &Settings) {
     let state = app.state::<AppState>();
     state.flags.paused.store(s.paused, Ordering::Relaxed);
     state.flags.privacy.store(s.privacy, Ordering::Relaxed);
+    state.flags.party.store(s.party(), Ordering::Relaxed);
+    state
+        .flags
+        .password_guard
+        .store(s.password_guard, Ordering::Relaxed);
 
     if let Some(w) = main_window(app) {
         let _ = w.set_size(pet_size(s.pet_scale));
         let _ = w.set_always_on_top(s.always_on_top);
         let _ = w.set_visible_on_all_workspaces(s.all_desktops);
         let _ = w.set_ignore_cursor_events(s.click_through);
-        let _ = if s.show_pet { w.show() } else { w.hide() };
     }
+    apply_visibility(app);
+    sync_party(app, s.party());
+
+    let lang = i18n::resolve(&s.language);
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.set_title(t(lang, "设置"));
+    }
+    if let Some(w) = app.get_webview_window("onboarding") {
+        let _ = w.set_title(t(lang, "欢迎使用 Belle Clack"));
+    }
+}
+
+/// 按需启动或停止系统声音采集。启动可能较慢（要等系统返回），放到后台线程。
+fn sync_party(app: &AppHandle, want: bool) {
+    let state = app.state::<AppState>();
+    if !want {
+        state.party.lock().unwrap().take();
+        *state.party_error.lock().unwrap() = None;
+        return;
+    }
+    // 启动失败后不自动重试（否则每次改设置都会再弹一次授权框），切回牛马模式再切回来即可重试
+    if state.party.lock().unwrap().is_some()
+        || state.party_error.lock().unwrap().is_some()
+        || state.flags.party_starting.swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let result = party::start(app.clone());
+        let state = app.state::<AppState>();
+        let still_wanted = state.settings.lock().unwrap().party();
+        let error = match result {
+            Ok(capture) if still_wanted => {
+                *state.party.lock().unwrap() = Some(capture);
+                None
+            }
+            Ok(_) => None,
+            Err(e) => Some(e),
+        };
+        *state.party_error.lock().unwrap() = error;
+        state.flags.party_starting.store(false, Ordering::SeqCst);
+        let _ = app.emit("settings-changed", payload(&app));
+    });
 }
 
 /// 所有设置变更都经过这里：校验、持久化、同步运行时、通知前端、刷新托盘。
@@ -179,7 +309,7 @@ fn commit(app: &AppHandle, mut next: Settings) {
 
 /// 基于当前设置做一次局部修改。
 fn update(app: &AppHandle, f: impl FnOnce(&mut Settings)) {
-    let mut next = app.state::<AppState>().settings.lock().unwrap().clone();
+    let mut next = current_settings(app);
     f(&mut next);
     commit(app, next);
 }
@@ -191,6 +321,8 @@ fn set_character(app: &AppHandle, id: &str) -> Result<(), String> {
     update(app, |s| s.character = id.to_string());
     Ok(())
 }
+
+// ---------- 桌宠位置 ----------
 
 /// 把当前窗口位置写入设置文件。不走 commit：拖动时不需要广播，也不需要刷新托盘。
 fn persist_position(app: &AppHandle) {
@@ -238,16 +370,26 @@ fn watch_position(app: &AppHandle) {
 
 fn reset_pet_position(app: &AppHandle) {
     update(app, |s| s.show_pet = true);
-    let scale = app.state::<AppState>().settings.lock().unwrap().pet_scale;
+    let scale = current_settings(app).pet_scale;
     let Some(w) = main_window(app) else { return };
     if let Ok(Some(monitor)) = app.primary_monitor() {
         let factor = monitor.scale_factor();
+        let origin = monitor.position().to_logical::<f64>(factor);
         let screen = monitor.size().to_logical::<f64>(factor);
         let size = pet_size(scale);
-        let pos = LogicalPosition::new(screen.width - size.width - 40.0, screen.height - size.height - 80.0);
+        let pos = LogicalPosition::new(
+            origin.x + screen.width - size.width - 40.0,
+            origin.y + screen.height - size.height - 80.0,
+        );
         let _ = w.set_position(pos);
     }
     let _ = w.show();
+}
+
+// ---------- 其他窗口 ----------
+
+fn lang_of(app: &AppHandle) -> &'static str {
+    i18n::resolve(&current_settings(app).language)
 }
 
 fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
@@ -257,7 +399,7 @@ fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     }
     WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("设置")
+        .title(t(lang_of(app), "设置"))
         .inner_size(760.0, 640.0)
         .min_inner_size(640.0, 480.0)
         .center()
@@ -265,14 +407,37 @@ fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn open_onboarding_window(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window("onboarding") {
+        w.show()?;
+        w.set_focus()?;
+        return Ok(());
+    }
+    let w = WebviewWindowBuilder::new(app, "onboarding", WebviewUrl::App("onboarding.html".into()))
+        .title(t(lang_of(app), "欢迎使用 Belle Clack"))
+        .inner_size(560.0, 480.0)
+        .resizable(false)
+        .center()
+        .build()?;
+    // 直接关掉引导窗口也算看过，下次启动不再弹出
+    let handle = app.clone();
+    w.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) && !current_settings(&handle).onboarded {
+            update(&handle, |s| s.onboarded = true);
+        }
+    });
+    Ok(())
+}
+
 // ---------- 菜单（托盘和右键共用） ----------
 
 fn build_menu(app: &AppHandle, state: &AppState) -> tauri::Result<Menu<tauri::Wry>> {
     let s = state.settings.lock().unwrap().clone();
+    let lang = i18n::resolve(&s.language);
 
     // 换班子菜单：角色列表 + 改名
-    let rename = MenuItemBuilder::with_id("rename", "改名…").build(app)?;
-    let mut characters = SubmenuBuilder::with_id(app, "characters", "换班");
+    let rename = MenuItemBuilder::with_id("rename", t(lang, "改名…")).build(app)?;
+    let mut characters = SubmenuBuilder::with_id(app, "characters", t(lang, "换班"));
     for (id, _) in CATALOG {
         let item = CheckMenuItemBuilder::with_id(format!("char:{id}"), s.name_of(id))
             .checked(*id == s.character)
@@ -281,26 +446,25 @@ fn build_menu(app: &AppHandle, state: &AppState) -> tauri::Result<Menu<tauri::Wr
     }
     let characters = characters.separator().item(&rename).build()?;
 
-    let toggle_visible = CheckMenuItemBuilder::with_id("toggle-visible", "显示 / 隐藏桌宠")
+    let toggle_visible = CheckMenuItemBuilder::with_id("toggle-visible", t(lang, "显示 / 隐藏桌宠"))
         .checked(s.show_pet)
         .build(app)?;
-    // 尚未实现的功能：保留位置，禁用点击
-    let party = MenuItemBuilder::with_id("party", "Party Time（待实现）")
-        .enabled(false)
+    let party = CheckMenuItemBuilder::with_id("party", t(lang, "Party Time"))
+        .checked(s.party())
         .build(app)?;
-    let settings = MenuItemBuilder::with_id("settings", "设置…").build(app)?;
-    let pause = CheckMenuItemBuilder::with_id("pause", "切换暂停 / 恢复")
+    let settings = MenuItemBuilder::with_id("settings", t(lang, "设置…")).build(app)?;
+    let pause = CheckMenuItemBuilder::with_id("pause", t(lang, "切换暂停 / 恢复"))
         .checked(s.paused)
         .build(app)?;
-    let privacy = CheckMenuItemBuilder::with_id("privacy", "切换隐私模式")
+    let privacy = CheckMenuItemBuilder::with_id("privacy", t(lang, "切换隐私模式"))
         .checked(s.privacy)
         .build(app)?;
-    let through = CheckMenuItemBuilder::with_id("through", "切换完全穿透")
+    let through = CheckMenuItemBuilder::with_id("through", t(lang, "切换完全穿透"))
         .checked(s.click_through)
         .build(app)?;
-    let reset = MenuItemBuilder::with_id("reset-position", "重置桌宠位置").build(app)?;
-    let restart = MenuItemBuilder::with_id("restart", "重启 Belle Clack").build(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "退出 Belle Clack").build(app)?;
+    let reset = MenuItemBuilder::with_id("reset-position", t(lang, "重置桌宠位置")).build(app)?;
+    let restart = MenuItemBuilder::with_id("restart", t(lang, "重启 Belle Clack")).build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", t(lang, "退出 Belle Clack")).build(app)?;
 
     MenuBuilder::new(app)
         .item(&toggle_visible)
@@ -328,6 +492,9 @@ fn refresh_tray(app: &AppHandle) {
 fn handle_menu(app: &AppHandle, id: &str) {
     match id {
         "toggle-visible" => update(app, |s| s.show_pet = !s.show_pet),
+        "party" => update(app, |s| {
+            s.stage_mode = if s.party() { "work" } else { "party" }.to_string();
+        }),
         "pause" => update(app, |s| s.paused = !s.paused),
         "privacy" => update(app, |s| s.privacy = !s.privacy),
         "through" => update(app, |s| s.click_through = !s.click_through),
@@ -359,11 +526,23 @@ fn get_settings(app: AppHandle) -> SettingsPayload {
     payload(&app)
 }
 
+#[tauri::command]
+fn get_system_state(state: State<AppState>) -> SystemStateEvent {
+    let s = *state.system.lock().unwrap();
+    SystemStateEvent {
+        fullscreen: s.fullscreen,
+        video: s.video,
+    }
+}
+
 /// 设置窗口提交完整设置。
 #[tauri::command]
 fn save_settings(app: AppHandle, mut settings: Settings) {
-    // 位置只由 Rust 维护，避免设置窗口持有的旧值把它覆盖回去
-    settings.pet_pos = app.state::<AppState>().settings.lock().unwrap().pet_pos;
+    let current = current_settings(&app);
+    // 这些字段只由 Rust 或专门的命令维护，避免设置窗口持有的旧值把它们覆盖回去
+    settings.pet_pos = current.pet_pos;
+    settings.names = current.names;
+    settings.onboarded = current.onboarded;
     commit(&app, settings);
 }
 
@@ -408,15 +587,46 @@ fn open_settings(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_onboarding(app: AppHandle) -> Result<(), String> {
+    open_onboarding_window(&app).map_err(|e| e.to_string())
+}
+
+/// 引导完成：记录下来，关闭引导窗口，按需打开设置。
+#[tauri::command]
+fn finish_onboarding(app: AppHandle, open_settings: bool) {
+    update(&app, |s| s.onboarded = true);
+    if let Some(w) = app.get_webview_window("onboarding") {
+        let _ = w.close();
+    }
+    if open_settings {
+        let _ = open_settings_window(&app);
+    }
+}
+
+#[tauri::command]
 fn find_pet(app: AppHandle) {
     reset_pet_position(&app);
 }
 
+/// 申请并打开系统设置中对应的隐私页面。kind: input | accessibility | screen
 #[tauri::command]
-fn open_input_monitoring_settings() {
+fn open_permission_settings(app: AppHandle, kind: String) {
     // 先申请（首次会弹出系统授权框并把应用加入列表），再打开系统设置页。
-    permissions::request_input_monitoring();
-    permissions::open_input_monitoring_settings();
+    match kind.as_str() {
+        "accessibility" => {
+            permissions::request_accessibility();
+            permissions::open_accessibility_settings();
+        }
+        "screen" => {
+            permissions::request_screen_capture();
+            permissions::open_screen_capture_settings();
+        }
+        _ => {
+            permissions::request_input_monitoring();
+            permissions::open_input_monitoring_settings();
+        }
+    }
+    let _ = app.emit("settings-changed", payload(&app));
 }
 
 #[tauri::command]
@@ -477,14 +687,17 @@ pub fn run() {
         .manage(PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            get_system_state,
             save_settings,
             set_character_cmd,
             rename_character,
             set_autostart,
             show_context_menu,
             open_settings,
+            open_onboarding,
+            finish_onboarding,
             find_pet,
-            open_input_monitoring_settings,
+            open_permission_settings,
             relaunch_app,
             app_version,
             quit_app,
@@ -504,6 +717,9 @@ pub fn run() {
                 settings: Mutex::new(settings.clone()),
                 path,
                 flags: flags.clone(),
+                party: Mutex::new(None),
+                party_error: Mutex::new(None),
+                system: Mutex::new(SystemState::default()),
             });
             apply_runtime(app.handle(), &settings);
             restore_position(app.handle(), &settings);
@@ -518,8 +734,12 @@ pub fn run() {
             }
             tray.build(app)?;
 
-            spawn_input_listener(app.handle().clone(), flags);
+            spawn_input_listener(app.handle().clone(), flags.clone());
+            spawn_system_watch(app.handle().clone(), flags);
 
+            if !settings.onboarded {
+                let _ = open_onboarding_window(app.handle());
+            }
             // 方便调试和自动化测试：启动时直接打开设置窗口
             if std::env::args().any(|a| a == "--open-settings") {
                 let _ = open_settings_window(app.handle());

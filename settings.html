@@ -36,11 +36,22 @@
           <div class="card">
             <div class="row">
               <div class="text">
+                <div class="title">语言 / Language</div>
+                <div class="desc">跟随系统时，中文系统显示简体中文，其他语言显示英文</div>
+              </div>
+              <select data-key="language">
+                <option value="auto">跟随系统</option>
+                <option value="zh-CN" data-no-i18n>简体中文</option>
+                <option value="en" data-no-i18n>English</option>
+              </select>
+            </div>
+            <div class="row">
+              <div class="text">
                 <div class="title">角色</div>
                 <div class="desc">切换当前坐在键盘前的角色，也可以在右键菜单的「换班」里选择</div>
               </div>
               <div class="control">
-                <select data-key="character" id="character-select"></select>
+                <select data-key="character" id="character-select" data-no-i18n></select>
                 <button class="btn" id="btn-rename-open">改名</button>
               </div>
             </div>
@@ -111,10 +122,24 @@
             </div>
             <div class="row">
               <div class="text">
-                <div class="title">工作 / 视频模式 <span class="tag">待实现</span></div>
-                <div class="desc">选择本机应用，全屏时自动隐藏桌宠</div>
+                <div class="title">全屏时隐藏桌宠</div>
+                <div class="desc">其他应用全屏（看视频、演示、玩游戏）时自动隐藏，退出全屏后恢复</div>
               </div>
-              <label class="switch"><input type="checkbox" disabled /><span></span></label>
+              <label class="switch"><input type="checkbox" data-key="fullscreen_hide" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">看视频时静音</div>
+                <div class="desc">检测到正在播放视频或有应用全屏时，暂停键鼠音效和对峙配音</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="video_mute" /><span></span></label>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">当前检测结果</div>
+                <div class="desc">每隔一两秒检测一次</div>
+              </div>
+              <span class="status" data-system-status></span>
             </div>
           </div>
 
@@ -149,6 +174,26 @@
               <button class="btn" id="btn-find-pet">找回桌宠</button>
             </div>
           </div>
+
+          <h2>直播背景</h2>
+          <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">背景</div>
+                <div class="desc">给桌宠铺一层纯色背景，在 OBS 里用「色度键」滤镜抠掉即可</div>
+              </div>
+              <div class="control">
+                <input type="color" data-key="live_bg_color" id="live-bg-color" hidden />
+                <select data-key="live_bg" id="live-bg">
+                  <option value="none">透明（默认）</option>
+                  <option value="green">绿幕</option>
+                  <option value="blue">蓝幕</option>
+                  <option value="magenta">洋红</option>
+                  <option value="custom">自定义颜色</option>
+                </select>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- ============ 键鼠同步 ============ -->
@@ -162,10 +207,21 @@
                 <div class="title">当前操作台</div>
                 <div class="desc">Party Time 模式会停止监听键鼠，改为跟随电脑正在播放的音乐打碟</div>
               </div>
-              <select disabled>
-                <option>牛马模式</option>
-                <option disabled>Party Time（待实现）</option>
+              <select data-key="stage_mode">
+                <option value="work">牛马模式（跟随键鼠）</option>
+                <option value="party">Party Time（跟随音乐）</option>
               </select>
+            </div>
+            <div class="row" id="party-row" hidden>
+              <div class="text">
+                <div class="title">系统声音采集</div>
+                <div class="desc" id="party-desc">播放音乐时角色会戴上耳机打碟，灯光跟着节拍变化</div>
+              </div>
+              <div class="control">
+                <span class="status" id="party-status"></span>
+                <button class="btn" id="btn-party-relaunch" hidden>重新启动应用</button>
+                <button class="btn mac-only" id="btn-party-permission" hidden>授权屏幕录制</button>
+              </div>
             </div>
           </div>
 
@@ -191,16 +247,21 @@
           <div class="card">
             <div class="row">
               <div class="text">
-                <div class="title">键盘布局 <span class="tag">待实现</span></div>
+                <div class="title">键盘布局</div>
+                <div class="desc">桌宠面前的键盘样式，按下的键会同步高亮</div>
               </div>
-              <select disabled><option>自动（跟随系统输入法）</option></select>
+              <select data-key="kb_layout">
+                <option value="60">60%（紧凑）</option>
+                <option value="75">75%（带功能键和方向键）</option>
+                <option value="87">87%（无数字区标准键盘）</option>
+              </select>
             </div>
             <div class="row">
               <div class="text">
-                <div class="title">数字小键盘 <span class="tag">待实现</span></div>
+                <div class="title">数字小键盘</div>
                 <div class="desc">在键盘侧面显示独立的数字小键盘区</div>
               </div>
-              <label class="switch"><input type="checkbox" disabled /><span></span></label>
+              <label class="switch"><input type="checkbox" data-key="numpad" /><span></span></label>
             </div>
             <div class="row">
               <div class="text">
@@ -211,10 +272,10 @@
             </div>
             <div class="row">
               <div class="text">
-                <div class="title">键帽刻字 <span class="tag">待实现</span></div>
+                <div class="title">键帽刻字</div>
                 <div class="desc">在桌宠的键盘上显示按键字符</div>
               </div>
-              <label class="switch"><input type="checkbox" disabled /><span></span></label>
+              <label class="switch"><input type="checkbox" data-key="keycap_legends" /><span></span></label>
             </div>
           </div>
 
@@ -283,6 +344,13 @@
               </div>
               <label class="switch"><input type="checkbox" data-key="privacy" /><span></span></label>
             </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">密码保护</div>
+                <div class="desc" id="password-desc">正在输入密码时，不显示键名和具体键位</div>
+              </div>
+              <label class="switch"><input type="checkbox" data-key="password_guard" /><span></span></label>
+            </div>
           </div>
           <p class="footnote">键鼠状态只在本机内存中处理，不保存按键记录，也不上传任何数据。</p>
 
@@ -298,7 +366,7 @@
           </div>
 
           <h2>系统权限</h2>
-          <div class="card">
+          <div class="card mac-only">
             <div class="row">
               <div class="text">
                 <div class="title">输入监控</div>
@@ -307,17 +375,31 @@
               <div class="control">
                 <span class="status" data-im-status></span>
                 <button class="btn" id="btn-im-relaunch" hidden>重新启动应用</button>
-                <button class="btn" id="btn-im-settings">系统设置</button>
+                <button class="btn" data-permission="input">系统设置</button>
               </div>
             </div>
             <div class="row">
               <div class="text">
-                <div class="title">辅助功能 <span class="tag">待实现</span></div>
-                <div class="desc">用于识别密码输入框，目前未使用</div>
+                <div class="title">辅助功能</div>
+                <div class="desc">可选。用于识别网页和应用里的密码输入框，配合「密码保护」使用</div>
               </div>
-              <button class="btn" disabled>授权辅助功能</button>
+              <div class="control">
+                <span class="status" data-ax-status></span>
+                <button class="btn" data-permission="accessibility">授权辅助功能</button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="text">
+                <div class="title">屏幕录制</div>
+                <div class="desc">可选。仅 Party Time 使用：macOS 需要它才能采集系统播放的声音，不会录制画面</div>
+              </div>
+              <div class="control">
+                <span class="status" data-sc-status></span>
+                <button class="btn" data-permission="screen">授权屏幕录制</button>
+              </div>
             </div>
           </div>
+          <p class="footnote windows-only">Windows 不需要额外授权。</p>
         </section>
 
         <!-- ============ 关于 ============ -->
@@ -362,6 +444,13 @@
 
           <h2>首次打开</h2>
           <div class="card">
+            <div class="row">
+              <div class="text">
+                <div class="title">新手引导</div>
+                <div class="desc">重新查看首次运行时的图文引导</div>
+              </div>
+              <button class="btn" id="btn-onboarding">打开引导</button>
+            </div>
             <div class="row column">
               <p class="prose">当前安装包没有做 Apple 公证和 Windows 代码签名，首次打开可能被系统拦截。</p>
               <p class="prose"><b>macOS</b>：打开「系统设置 → 隐私与安全性」，在页面下方找到 Belle Clack，点击「仍要打开」。然后在「隐私与安全性 → 输入监控」中勾选 Belle Clack，按提示重新打开应用，桌宠才能跟随键鼠。</p>

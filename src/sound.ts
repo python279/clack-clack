@@ -188,9 +188,15 @@ let cfg: SoundConfig = {
 };
 let ctx: AudioContext | null = null;
 let noise: AudioBuffer | null = null;
+/** 视频模式：看视频或全屏时临时静音（试听不受影响） */
+let muted = false;
 
 export function configureSound(next: SoundConfig): void {
   cfg = next;
+}
+
+export function setMuted(value: boolean): void {
+  muted = value;
 }
 
 function getCtx(): AudioContext {
@@ -255,14 +261,14 @@ const BIG_KEYS = new Set(["Space", "Return", "Backspace", "ShiftLeft", "ShiftRig
 
 /** 键盘按键。key 为键码名，隐私模式下可能为 null。 */
 export function playKey(key?: string | null): void {
-  if (!cfg.key) return;
+  if (!cfg.key || muted) return;
   const big = key != null && BIG_KEYS.has(key);
   play(find(KEY_TIMBRES, cfg.keyTimbre), (cfg.keyVolume / 100) * (big ? 1.15 : 1), big ? 0.8 : 1);
 }
 
 /** 鼠标按键。 */
 export function playClick(): void {
-  if (!cfg.mouse) return;
+  if (!cfg.mouse || muted) return;
   play(find(MOUSE_TIMBRES, cfg.mouseTimbre), cfg.mouseVolume / 100);
 }
 
@@ -284,7 +290,7 @@ const CLASH_VOLUME = 0.7;
 
 /** 对峙配音：两个角色叽叽喳喳吵一架（约 2.8 秒）。 */
 export function playClash(): void {
-  if (!cfg.clash) return;
+  if (!cfg.clash || muted) return;
   previewClash();
 }
 
