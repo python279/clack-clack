@@ -129,6 +129,8 @@ fn run_input_listener(app: &AppHandle, flags: &Arc<Flags>) {
             Input::MouseDown => emit_input(&app, "mouse_down", None),
             Input::MouseUp => emit_input(&app, "mouse_up", None),
             Input::Wheel => emit_input(&app, "wheel", None),
+            // 不带键名的 key_up，前端会把所有键视为已松开
+            Input::Reset => emit_input(&app, "key_up", None),
             Input::MouseMove => {
                 // 鼠标移动事件很密集，限制到约 60Hz。
                 if last_move.elapsed() >= Duration::from_millis(16) {

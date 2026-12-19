@@ -12,6 +12,9 @@ pub enum Input {
     MouseUp,
     MouseMove,
     Wheel,
+    /// 监听曾被系统停用（超时或用户操作），期间的松键事件可能已经丢失，前端应当把所有键视为已松开
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Reset,
 }
 
 #[cfg(target_os = "macos")]
@@ -105,6 +108,13 @@ mod macos {
                 // SAFETY: tap 是本线程创建且仍然存活的 CFMachPort。
                 unsafe { CGEventTapEnable(tap, true) };
             }
+            CALLBACK.with(|cb| {
+                if let Ok(mut cb) = cb.try_borrow_mut()
+                    && let Some(cb) = cb.as_mut()
+                {
+                    cb(Input::Reset);
+                }
+            });
             return event;
         }
         // SAFETY: event 由系统传入，在回调期间有效。

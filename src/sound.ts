@@ -200,9 +200,41 @@ export function setMuted(value: boolean): void {
 }
 
 function getCtx(): AudioContext {
-  if (!ctx) ctx = new AudioContext();
-  if (ctx.state === "suspended") void ctx.resume();
+  if (!ctx || ctx.state === "closed") {
+    const c = new AudioContext();
+    // WebKit 在睡眠唤醒、切换输出设备、窗口隐藏后重新显示时，可能把上下文置为
+    // suspended 或 interrupted（后者是 Safari 特有的状态），不恢复就一直没声音。
+    c.addEventListener("statechange", () => {
+      if (c === ctx && c.state !== "running") void c.resume().catch(() => {});
+    });
+    ctx = c;
+  }
   return ctx;
+}
+
+/**
+ * 在上下文确实处于 running 时执行 fn。
+ * 如果它被系统挂起：先恢复再播放（时钟停着的时候排的声音会在恢复后一股脑冒出来，所以不能直接排）；
+ * 恢复过慢（超过 400ms）就放弃这一声，恢复失败则丢掉上下文下次重建。
+ */
+function withCtx(fn: (c: AudioContext) => void): void {
+  const c = getCtx();
+  if (c.state === "running") {
+    fn(c);
+    return;
+  }
+  const t0 = performance.now();
+  c.resume().then(
+    () => {
+      if (c.state === "running" && performance.now() - t0 < 400) fn(c);
+    },
+    () => {
+      if (c === ctx) {
+        void c.close().catch(() => {});
+        ctx = null;
+      }
+    },
+  );
 }
 
 /** 共用的一段白噪声，每次从随机位置开始播放。 */
@@ -220,7 +252,10 @@ const vary = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
 /** 播放一种音色。pitch 整体缩放音高，vol 为 0-1。 */
 function play(timbre: Timbre, vol: number, pitch = 1, at = 0): void {
   if (vol <= 0) return;
-  const c = getCtx();
+  withCtx((c) => playOn(c, timbre, vol, pitch, at));
+}
+
+function playOn(c: AudioContext, timbre: Timbre, vol: number, pitch: number, at: number): void {
   const p = pitch * vary(timbre.jitter ?? 0.06);
   const start = c.currentTime + at;
 
@@ -296,6 +331,5 @@ export function playClash(): void {
 
 /** 试听对峙配音，不受开关影响。 */
 export function previewClash(): void {
-  const c = getCtx();
-  argue(c, noiseBuffer(c), CLASH_VOLUME);
+  withCtx((c) => argue(c, noiseBuffer(c), CLASH_VOLUME));
 }

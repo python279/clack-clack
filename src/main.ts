@@ -184,7 +184,10 @@ function scheduleAutoSwitch(p: SettingsPayload) {
 
 // ---------- 键盘：手按在真正的键上 ----------
 
-const held = new Set<string>();
+/** 按下的键 -> 最近一次 key_down 的时间。漏掉 key_up 时靠时间间隔区分「卡住的键被再次按下」和系统自动重复 */
+const held = new Map<string, number>();
+/** 超过这个间隔再次收到同一个键的 key_down，就当作新的一次按键（自动重复的间隔远小于它） */
+const REPEAT_WINDOW_MS = 1000;
 /** 漏掉 key_up（例如监听被系统临时停用）时，过一会儿自动松手 */
 let keyWatchdog: number | undefined;
 
@@ -225,12 +228,18 @@ function floatLabel(text: string) {
 
 function onKeyDown(key: string | null) {
   const id = key ?? "";
-  // 系统自动重复会连续发 key_down，只对首次按下切换手。
-  if (!held.has(id)) {
+  const now = performance.now();
+  const last = held.get(id);
+  // 系统自动重复会连续发 key_down，只对首次按下出声和浮出键名。
+  // 键盘监听偶尔会漏掉 key_up（监听被系统临时停用等），键会一直显示为按住；
+  // 所以间隔过久的 key_down 要当作新的一次按键，否则会出现有动画没声音。
+  // 隐私模式下没有键名，所有键共用一个 id，只用很短的间隔来过滤自动重复，免得连击时丢声音。
+  const repeat = last !== undefined && now - last < (key === null ? 40 : REPEAT_WINDOW_MS);
+  if (!repeat) {
     playKey(key);
     if (key && settings?.key_bubble) floatLabel(prettyKey(key));
   }
-  held.add(id);
+  held.set(id, now);
   if (key) keyElements(current!.el, key).forEach((k) => k.classList.add("pressed"));
   current!.rig.keyDown(key);
   clearTimeout(keyWatchdog);
