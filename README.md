@@ -230,3 +230,7 @@ npm run tauri build    # 打包
 ## 支持作者
 
 软件免费使用。如果它陪你工作得很开心，可以在 设置 → 请作者喝咖啡 中扫码赞赏，纯属自愿。
+
+<p align="center">
+  <img src="public/donate-qr.jpg" alt="微信赞赏码" width="260" />
+</p>
