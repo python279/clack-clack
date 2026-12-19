@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /**
  * 开发用画廊：把所有角色用同一个姿势排成一排，方便检查造型和动画。
- * 打开 http://localhost:1430/gallery.html?pose=sit|type|stand|walk|confront|party|dj&only=xuejie&scale=0.5
+ * 打开 http://localhost:1430/gallery.html?pose=sit|type|mouse|stand|walk|confront|party|dj（可用逗号组合）&only=xuejie,lanlan&scale=0.5
  * 不在 vite 的构建入口里，不会打进发布包。
  */
 import "../styles.css";
@@ -9,8 +9,8 @@ import { catalog } from "../characters/catalog";
 import { mountFigure } from "../characters/mount";
 
 const q = new URLSearchParams(location.search);
-const pose = q.get("pose") ?? "sit";
-const only = q.get("only");
+const poses = (q.get("pose") ?? "sit").split(","); // 可以用逗号同时展示多个姿势
+const only = q.get("only")?.split(",");
 const scale = Number(q.get("scale") ?? 0.55);
 const view = q.get("view"); // half
 
@@ -21,8 +21,8 @@ document.body.style.cssText =
 const kb = { layout: "60" as const, numpad: false, legends: true, mac: true };
 const hands = ["KeyA", "KeyS", "KeyD", "KeyJ", "KeyK", "KeyL", "Space", "KeyG", "KeyH"];
 
-for (const def of catalog) {
-  if (only && def.id !== only) continue;
+for (const def of catalog) for (const pose of poses) {
+  if (only && !only.includes(def.id)) continue;
   const cell = document.createElement("div");
   const H = view === "half" ? 275 : 470;
   cell.style.cssText = `position:relative;width:${320 * scale}px;height:${H * scale}px;background:#f6f2f9;border-radius:8px;overflow:hidden`;
