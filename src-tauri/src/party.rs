@@ -6,8 +6,9 @@
 //! 采集只在内存里计算音量和节拍，不保存、不上传任何音频。
 
 use serde::Serialize;
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter};
 
 #[derive(Serialize, Clone)]
@@ -111,22 +112,43 @@ impl Drop for Capture {
     }
 }
 
+/// 检查采集是否还活着的间隔。
+const WATCH_INTERVAL: Duration = Duration::from_secs(2);
+/// 两次检查之间墙上时间超过这个值，说明系统刚睡眠唤醒过。
+const SLEEP_GAP: Duration = Duration::from_secs(8);
+
 /// 开始采集。采集在独立线程里运行；返回前会等待启动结果，便于把错误告诉用户。
+///
+/// 系统睡眠唤醒、切换输出设备后，系统声音流常常静默失效，所以线程会定时检查：
+/// 发现刚睡眠唤醒或流报错，就重新建立采集；重建失败则下一轮继续重试。
 pub fn start(app: AppHandle) -> Result<Capture, String> {
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     std::thread::spawn(move || {
-        let analyzer = Analyzer::new(app);
-        match backend::open(analyzer) {
+        let broken = Arc::new(AtomicBool::new(false));
+        let open = || backend::open(Analyzer::new(app.clone()), broken.clone());
+        let mut stream = match open() {
             Ok(stream) => {
                 let _ = ready_tx.send(Ok(()));
-                let _ = stop_rx.recv();
-                drop(stream);
+                Some(stream)
             }
             Err(e) => {
                 let _ = ready_tx.send(Err(e));
+                return;
+            }
+        };
+        let mut last = SystemTime::now();
+        // 只有超时才继续循环；收到停止信号或 Capture 被丢弃都退出
+        while let Err(mpsc::RecvTimeoutError::Timeout) = stop_rx.recv_timeout(WATCH_INTERVAL) {
+            let now = SystemTime::now();
+            let slept = now.duration_since(last).map_or(true, |d| d > SLEEP_GAP);
+            last = now;
+            if slept || broken.swap(false, Ordering::Relaxed) || stream.is_none() {
+                drop(stream.take());
+                stream = open().ok();
             }
         }
+        drop(stream);
     });
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(())) => Ok(Capture {
@@ -141,7 +163,8 @@ pub fn start(app: AppHandle) -> Result<Capture, String> {
 mod backend {
     use super::Analyzer;
     use screencapturekit::prelude::*;
-    use std::sync::Mutex;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
 
     struct Handler(Mutex<Analyzer>);
 
@@ -173,7 +196,7 @@ mod backend {
         }
     }
 
-    pub fn open(analyzer: Analyzer) -> Result<Stream, String> {
+    pub fn open(analyzer: Analyzer, _broken: Arc<AtomicBool>) -> Result<Stream, String> {
         if !crate::permissions::screen_capture_granted() {
             crate::permissions::request_screen_capture();
             return Err("需要「屏幕录制」权限才能采集系统声音，授权后请重启应用".into());
@@ -214,8 +237,10 @@ mod backend {
     use super::Analyzer;
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{SampleFormat, Stream};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
-    pub fn open(mut analyzer: Analyzer) -> Result<Stream, String> {
+    pub fn open(mut analyzer: Analyzer, broken: Arc<AtomicBool>) -> Result<Stream, String> {
         let host = cpal::default_host();
         let device = host.default_output_device().ok_or("没有找到声音输出设备")?;
         let supported = device.default_output_config().map_err(|e| e.to_string())?;
@@ -245,7 +270,11 @@ mod backend {
                     }
                     _ => {}
                 },
-                |e| eprintln!("系统声音采集出错: {e}"),
+                move |e| {
+                    // 输出设备被拔掉、切换或睡眠唤醒后流会失效，通知监视线程重建
+                    eprintln!("系统声音采集出错: {e}");
+                    broken.store(true, Ordering::Relaxed);
+                },
                 None,
             )
             .map_err(|e| e.to_string())?;
@@ -257,8 +286,10 @@ mod backend {
 #[cfg(not(any(target_os = "macos", windows)))]
 mod backend {
     use super::Analyzer;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
     pub struct Stream;
-    pub fn open(_analyzer: Analyzer) -> Result<Stream, String> {
+    pub fn open(_analyzer: Analyzer, _broken: Arc<AtomicBool>) -> Result<Stream, String> {
         Err("当前平台不支持采集系统声音".into())
     }
 }
