@@ -7,7 +7,7 @@ import { mountFigure, type Mounted } from "./characters/mount";
 import type { CharacterDef } from "./characters/types";
 import { runHandover } from "./handover";
 import { setLang, t } from "./i18n";
-import { configureSound, playClash, playClick, playKey, setMuted } from "./sound";
+import { configureSound, playClash, playClick, playKey, reviveSound, setMuted } from "./sound";
 import type { InputEvent, PartyEvent, SettingsPayload, SystemState } from "./types";
 
 const stage = document.getElementById("stage")!;
@@ -260,6 +260,27 @@ function onKeyUp(key: string | null) {
     clearTimeout(keyWatchdog);
   }
 }
+
+// ---------- 睡眠唤醒：重建音频，清掉可能卡住的按键 ----------
+
+const HEARTBEAT_MS = 2000;
+const SLEEP_GAP_MS = 8000;
+let lastBeat = Date.now();
+
+function onWake() {
+  reviveSound();
+  resetInputState();
+}
+
+// 系统睡眠时定时器不走，醒来后两次心跳的墙上时间间隔会远超 2 秒
+window.setInterval(() => {
+  const now = Date.now();
+  if (now - lastBeat > SLEEP_GAP_MS) onWake();
+  lastBeat = now;
+}, HEARTBEAT_MS);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") onWake();
+});
 
 // ---------- 鼠标：右手握鼠标，一段时间无操作后回到键盘 ----------
 

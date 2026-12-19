@@ -213,6 +213,17 @@ function getCtx(): AudioContext {
 }
 
 /**
+ * 系统睡眠唤醒、窗口重新显示后调用：丢掉旧的音频上下文，立刻建一个新的并启动，
+ * 这样输出设备变化、被系统挂起的情况都不会影响第一下按键的声音。
+ */
+export function reviveSound(): void {
+  const old = ctx;
+  ctx = null;
+  if (old) void old.close().catch(() => {});
+  void getCtx().resume().catch(() => {});
+}
+
+/**
  * 在上下文确实处于 running 时执行 fn。
  * 如果它被系统挂起：先恢复再播放（时钟停着的时候排的声音会在恢复后一股脑冒出来，所以不能直接排）；
  * 恢复过慢（超过 400ms）就放弃这一声，恢复失败则丢掉上下文下次重建。
